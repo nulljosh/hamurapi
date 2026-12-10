@@ -17,4 +17,4 @@ hamurapi.heyitsmejosh.com is served by Cloudflare, which counts page views witho
 There is nothing here to collect from anyone, of any age.
 
 ## Contact
-Questions: trommatic@icloud.com
+Questions: info@jaybulb.com
