@@ -18,7 +18,9 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="tokens.css?v=2">
 <link rel="stylesheet" href="landing.css?v=2">
+<link rel="stylesheet" href="hero.css?v=1">
 <script src="landing.js?v=2" defer></script>
+<script src="hero.js?v=1" type="module"></script>
 </head>
 <body>
 
@@ -37,16 +39,17 @@
 
 <main id="top">
 <section class="hero">
+  <div class="h-ground" aria-hidden="true" inert><div class="fields" id="hfields"></div></div>
+  <div class="h-sky" id="hsky" aria-hidden="true" inert></div>
   <div class="wrap center">
-    <img class="hero-icon" src="icon.png" alt="" width="96" height="96">
     <p class="label">The 1968 game, rebuilt</p>
-    <h1>Be king for 10&nbsp;years.</h1>
+    <h1>Be king for <em>10&nbsp;years.</em></h1>
     <p class="lead">Feed your people. Keep your crown. A whole city lives or starves on what you decide.</p>
     <div class="cta">
       <a class="btn btn-solid" href="play/">Play free</a>
       <a class="btn btn-ghost" href="https://apps.apple.com/app/id6819131590">On the App Store</a>
     </div>
-    <p class="fine">Free in your browser. Mac and iPhone on the App Store.</p>
+    <p class="demo" aria-hidden="true"><span class="demo-year" id="dYear">Year 1</span><span class="demo-line" id="dLine"></span></p>
   </div>
 </section>
 

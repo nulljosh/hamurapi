@@ -48,6 +48,7 @@ Everything else sits on top of the rules: the story, the robot king, the drawn c
 | File | What it owns |
 |---|---|
 | `web/index.html`, `landing.css`, `landing.js`, `tokens.css` | The landing page: a short hero, the real game under it, a year in four store shots, the features band, the App Store link. |
+| `web/hero.css`, `hero.js` | The hero scene in the house style of Joshua Tree, Keyrate and Plank: acres that live through a year under the title, sprite tiles drifting at three depths, the year report typing out. Reads `play/sprites.json` and `play/sprites.png`. |
 | `web/play/index.html` | The web game: screens, settings, saving, the demo. Mirrors `GameModel.swift` and `Views.swift`. |
 | `web/play/scene.js` | Draws the city on a canvas. A line-for-line port of `Scene.swift`. |
 | `web/play/sprites.png`, `sprites.json` | Every sprite on one sheet, and where each one sits. |
