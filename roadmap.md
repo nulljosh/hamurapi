@@ -1,7 +1,7 @@
 # Roadmap
 
-- App Store: the listing is staged, submit on 2026-10-05. Free for the first week, then $0.99 once
-- Joshua Tree port: rules and title screen are in (`nulljosh/joshuatree` PR 407), gameplay is next
+- App Store: live (1.0.0, record 6819131590). Check the $0.99 price change is set (docs/MONEY.md)
+- Joshua Tree: playable since Joshua Tree 2.7.0; still no sound or difficulty setting there
 - Multiplayer: two kings, one river, a few weeks out
 - Night scenes lit by the torches and windows, for the Risk of Rain mood
 - Game Center: a board for today's game
@@ -17,5 +17,3 @@
 ## Stashed 2026-11-07
 - [ ] Next App Store version: the Mac 1.0.0 support and marketing URLs still point at hamurapi.heyitsmejosh.com (heyitsmejosh.com lapsed, the link is dead; App Review can reject on it). Set both to https://hamurapi.jaybulb.com in the new version's localizations. Live versions cannot be edited.
 
-## Ingested 2026-11-13
-- [ ] Needs dark mode support.
