@@ -1,34 +1,15 @@
-/* Hero, in the house style of Joshua Tree, Keyrate and Plank: one scene made of Hamurapi's own things.
-   Fields lie tilted under the title and live through a year: sown, growing, ripe, rats, harvest.
-   Loose tiles with the game's own sprites drift around it at three depths. hero.js builds and moves it all. */
-.hero { position: relative; isolation: isolate; overflow: hidden; min-height: min(100svh, 920px);
+/* Hero, in the house style of Joshua Tree, Keyrate and Plank: loose tiles with the game's own sprites drift around
+   the title at three depths, and the year report types out under the buttons. The real game sits right below. */
+.hero { position: relative; isolation: isolate; overflow: hidden;
         display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-        padding: clamp(88px, 14vh, 152px) 0 calc(var(--f) * 4.6); --f: clamp(30px, 5.6vw, 76px); --g: calc(var(--f) * .14); }
+        padding: clamp(88px, 14vh, 152px) 0 var(--sp-7); }
+.try { position: relative; z-index: 3; }
 .hero .wrap { position: relative; z-index: 2; }
 .hero h1 { font-size: clamp(48px, 8.4vw, 112px); line-height: 1; letter-spacing: -.04em; font-weight: 800; }
 .hero h1 em { font-style: normal; color: var(--accent); }
 .hero .lead { margin-top: var(--sp-5); }
 .hero .cta { margin-top: var(--sp-6); }
 .hero .btn { height: 48px; padding: 0 var(--sp-5); font-size: 16px; }
-
-/* the ground: the city's acres, tilted onto the table, feathered at the edges */
-.h-ground { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
-            -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
-.h-ground::after { content: ""; position: absolute; inset: 0;
-            background: radial-gradient(ellipse 44% 36% at 50% 34%, color-mix(in srgb, var(--bg) 92%, transparent),
-                        color-mix(in srgb, var(--bg) 52%, transparent) 70%, color-mix(in srgb, var(--bg) 12%, transparent)); }
-.fields { position: absolute; left: 0; right: 0; bottom: calc(var(--f) * .3); display: flex; justify-content: center; will-change: transform;
-          -webkit-mask-image: radial-gradient(ellipse 62% 78% at 50% 45%, #000 58%, transparent 100%);
-          mask-image: radial-gradient(ellipse 62% 78% at 50% 45%, #000 58%, transparent 100%); }
-.plots { display: grid; grid-template-columns: repeat(11, var(--f)); gap: var(--g); transform: perspective(1600px) rotateX(38deg); transform-origin: 50% 100%; }
-.acre { position: relative; display: grid; place-items: end center; width: var(--f); aspect-ratio: 1; border-radius: calc(var(--f) * .16);
-        background: var(--surface); border: 1px solid var(--line); box-shadow: 0 calc(var(--f) * .05) 0 var(--line);
-        padding-bottom: calc(var(--f) * .1); transition: background-color .6s, border-color .6s; }
-.acre.sown { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
-.acre.ripe { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.acre.rats { background: var(--accent); border-color: var(--accent); transition-duration: .08s; }
-.acre .spr { transition: opacity .5s, transform .5s; transform-origin: 50% 100%; }
-.acre .spr.off { opacity: 0; transform: scale(.4); }
 
 /* pixel sprites cut from the game's own atlas */
 .spr { display: block; background-image: url(play/sprites.png); background-repeat: no-repeat; image-rendering: pixelated; }
@@ -54,6 +35,5 @@
 .demo-line::after { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -.18em; background: var(--accent); animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
-@media (max-width: 560px) { .hero { --f: 12vw; } .plots { transform: perspective(900px) rotateX(34deg); } .demo { font-size: 14px; } }
+@media (max-width: 560px) { .demo { font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { .tile { animation: none; } .demo { display: none; } }
-.acre .rat { position: absolute; bottom: 12%; left: 50%; translate: -50% 0; }

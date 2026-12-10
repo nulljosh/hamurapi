@@ -48,7 +48,7 @@ Everything else sits on top of the rules: the story, the robot king, the drawn c
 | File | What it owns |
 |---|---|
 | `web/index.html`, `landing.css`, `landing.js`, `tokens.css` | The landing page: a short hero, the real game under it, a year in four store shots, the features band, the App Store link. |
-| `web/hero.css`, `hero.js` | The hero scene in the house style of Joshua Tree, Keyrate and Plank: acres that live through a year under the title, sprite tiles drifting at three depths, the year report typing out. Reads `play/sprites.json` and `play/sprites.png`. |
+| `web/hero.css`, `hero.js` | The hero scene in the house style of Joshua Tree, Keyrate and Plank: sprite tiles drifting at three depths around the title, the year report typing out, the real game right under it. Reads `play/sprites.json` and `play/sprites.png`. |
 | `web/play/index.html` | The web game: screens, settings, saving, the demo. Mirrors `GameModel.swift` and `Views.swift`. |
 | `web/play/scene.js` | Draws the city on a canvas. A line-for-line port of `Scene.swift`. |
 | `web/play/sprites.png`, `sprites.json` | Every sprite on one sheet, and where each one sits. |
@@ -77,6 +77,7 @@ Nothing here is drawn by hand or recorded. It is all code.
 | `art/make_audio.py` | Writes the music loop and ten sound effects from sine waves and noise. |
 | `art/shots_mac.sh`, `art/shots_ios.sh` | Take screenshots of staged moments on the Mac and in the simulator. |
 | `art/trailer.mjs` | Cuts the trailer from the web game in headless Chrome. No screen recording. |
+| `art/shots_gif.mjs` | Records the landing's four "one year" moments as looping GIFs (`web/shots/*.gif`) from the same staged scenes. |
 | `art/qa_web.mjs` | Plays whole games in headless Chrome by clicking the real buttons, and checks the landing page. |
 
 ## Checks

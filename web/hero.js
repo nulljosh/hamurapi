@@ -1,7 +1,7 @@
-// Hero scene, in the house style of Joshua Tree, Keyrate and Plank. The acres under the title live through a year
-// while the steward's report types out below the buttons: the fields are sown, grow, ripen, rats get into a few,
-// then the harvest clears them. Loose tiles carrying the game's own sprites drift at three depths. Every layer eases
-// toward the scroll position at its own speed and leans away from the pointer. Reduced motion gets a still scene.
+// Hero scene, in the house style of Joshua Tree, Keyrate and Plank. Loose tiles carrying the game's own sprites
+// drift at three depths around the title, and the steward's report for each year types out under the buttons.
+// Every layer eases toward the scroll position at its own speed and leans away from the pointer.
+// Reduced motion gets a still scene.
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -28,64 +28,27 @@ const spr = (name, px) => {
   return s;
 };
 
-const hero = document.querySelector('.hero');
-const fields = document.getElementById('hfields'), sky = document.getElementById('hsky');
-const acres = [], layers = [];
+const hero = document.querySelector('.hero'), sky = document.getElementById('hsky');
+const layers = [];
 
-fetch('play/sprites.json').then((r) => r.json()).then((a) => { atlas = a; build(); }).catch(() => {});
+fetch('play/sprites.json').then((r) => r.json()).then((a) => { atlas = a; if (sky) tiles(); }).catch(() => {});
+if (!still) report();
 
-function build() {
-  const f = parseFloat(getComputedStyle(hero).getPropertyValue('--f')) || 60;
-  if (fields) {
-    const plots = fields.appendChild(el('div', 'plots'));
-    let seed = 3;
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 44; i++) {
-      const a = plots.appendChild(el('div', 'acre'));
-      const house = rnd() < .14;
-      const s = a.appendChild(spr(house ? ['house_a', 'house_b', 'house_c'][i % 3] : 'wheat_2_0', f * (house ? .62 : .56)));
-      acres.push({ a, s, house, wheat: house ? null : s });
-      if (!house) { s.classList.toggle('off', !still); if (still) a.classList.add('sown', 'ripe'); }
-    }
-    if (!still) queueMicrotask(year);
-  }
-  if (sky) tiles();
-}
-
-// One year per line: sow, grow, ripen, rats, harvest. Paused while the page is hidden or scrolled away.
+// One line of the report per year. Paused while the page is hidden or scrolled away.
 let onscreen = true;
 if ('IntersectionObserver' in window && hero) new IntersectionObserver(([e]) => { onscreen = e.isIntersecting; }).observe(hero);
 const awake = async () => { while (document.hidden || !onscreen) await wait(400); };
 
-async function year() {
+async function report() {
   const line = document.getElementById('dLine'), yr = document.getElementById('dYear');
-  const fieldsOnly = acres.filter((x) => x.wheat);
-  const stage = (n) => { for (const x of fieldsOnly) { const st = Math.min(n, 2); x.s.replaceWith(x.s = spr(`wheat_${st}_0`, x.s.offsetHeight || 40)); x.wheat = x.s; } };
   await wait(600);
   for (let n = 0; ; n++) {
-    await awake();
     if (yr) yr.textContent = `Year ${(n % 10) + 1}`;
     const text = YEARS[n % YEARS.length];
-    // sow while the line starts
-    fieldsOnly.forEach((x, i) => setTimeout(() => { x.a.classList.add('sown'); x.s.classList.remove('off'); }, i * 18));
-    stage(0);
-    for (let i = 0; i <= text.length; i++) {
-      await awake();
-      if (line) line.textContent = text.slice(0, i);
-      if (i === Math.floor(text.length / 3)) stage(1);
-      if (i === Math.floor((text.length * 2) / 3)) { stage(2); fieldsOnly.forEach((x) => x.a.classList.add('ripe')); }
-      await wait(38 + Math.random() * 46);
-    }
-    // rats get into a few fields
-    const hit = fieldsOnly.filter(() => Math.random() < .12);
-    for (const x of hit) { x.a.classList.add('rats'); const r = spr('rat_0', (x.s.offsetHeight || 40) * .9); r.classList.add('rat'); x.a.appendChild(r); x.rat = r; }
-    await wait(700);
-    for (const x of hit) { x.a.classList.remove('rats'); x.rat?.remove(); x.s.classList.add('off'); }
-    await wait(1500);
-    // harvest: the fields clear in a wave
-    fieldsOnly.forEach((x, i) => setTimeout(() => { x.s.classList.add('off'); x.a.classList.remove('sown', 'ripe'); }, i * 14));
-    await wait(900);
-    if (line) line.textContent = '';
+    for (let i = 0; i <= text.length; i++) { await awake(); if (line) line.textContent = text.slice(0, i); await wait(38 + Math.random() * 46); }
+    await wait(2400);
+    for (let i = text.length; i >= 0; i -= 2) { await awake(); if (line) line.textContent = text.slice(0, i); await wait(14); }
+    await wait(300);
   }
 }
 
@@ -131,7 +94,6 @@ if (!still && hero) {
     }
     const y = now.y;
     if (y < innerHeight * 1.4) {
-      if (fields) fields.style.transform = `translate3d(${(now.px * 8).toFixed(2)}px,${(y * .5 + now.py * 5).toFixed(2)}px,0)`;
       for (const { layer, lag, tilt, tiles } of layers) {
         layer.style.transform = `translate3d(${(now.px * tilt).toFixed(2)}px,${(y * lag + now.py * tilt * .6).toFixed(2)}px,0)`;
         for (const t of tiles) t.style.rotate = `${(y * t.dataset.spin).toFixed(2)}deg`;
