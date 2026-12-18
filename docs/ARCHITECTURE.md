@@ -33,6 +33,8 @@ Everything else sits on top of the rules: the story, the robot king, the drawn c
 | File | What it owns |
 |---|---|
 | `app/App/GameModel.swift` | The game around the rules: title, story card, orders, report, grade. Modes, difficulty, saving, the demo, staged screenshots. |
+| `app/App/HamurapiPro.swift` | What Hamurapi Pro sells: past daily games and the reign book. |
+| `app/App/AppPro.swift` | The App Store side of Pro: plans, buying, restore. The same file in every Jaybulb app. |
 | `app/App/Views.swift` | Every screen: the top bar, the panels, settings, how to play, credits. |
 | `app/App/Scene.swift` | Draws the city from a snapshot of the game: sky, town, river, fields, people, the year playing out, weather. |
 | `app/App/Sprites.swift` | Loads the sprite images by name. |

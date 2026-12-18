@@ -2,7 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @State private var game = GameModel()
-    @State private var showRules = false
+    @State private var showRules = UserDefaults.standard.bool(forKey: "settings")   // `-settings YES`, for tests
 
     var body: some View {
         GeometryReader { geo in
@@ -82,7 +82,7 @@ struct HUD: View {
                 Button("Play it yourself") { game.begin() }.buttonStyle(.plain)
                     .font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 10).glass(20)
             } else if game.phase != .title && game.mode != .story && !compact {
-                Text(game.mode == .daily ? "Today's game" : "Classic 1968").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                Text(game.mode == .daily ? "Today's game" : game.mode == .past ? "Past game" : "Classic 1968").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                     .padding(.horizontal, 12).padding(.vertical, 10).glass(20)
             }
             round(game.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", game.muted ? "Turn sound on" : "Turn sound off") { game.muted.toggle() }
@@ -387,6 +387,7 @@ struct SettingsSheet: View {
                          : "The same odds as the 1968 game.").foregroundStyle(Theme.muted)
                     Text("This changes new story games. Classic and today's game always use Normal.").font(.caption).foregroundStyle(Theme.muted)
                 }
+                ProSection(game: game) { dismiss() }
                 Toggle("Music", isOn: $game.music)
                 Toggle("Sound", isOn: Binding(get: { !game.muted }, set: { game.muted = !$0 }))
                 if game.phase != .title {

@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "202610042011"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "202612182000"
 targets:
   Hamurapi:
     type: application
@@ -42,7 +42,26 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.nulljosh.hamurabi.tests
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST[sdk=macosx*]: $(BUILT_PRODUCTS_DIR)/Hamurapi.app/Contents/MacOS/Hamurapi
+  # Buys Hamurapi Pro from a local test store. Run by .github/workflows/test.yml.
+  HamurapiUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+        excludes: ["*.storekit"]
+      - path: UITests/Hamurapi.storekit
+        buildPhase: resources
+    dependencies: [{target: Hamurapi}]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nulljosh.hamurabi.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Hamurapi
 schemes:
+  HamurapiPro:
+    build: {targets: {Hamurapi: all, HamurapiUITests: [test]}}
+    test: {targets: [HamurapiUITests]}
+    shared: true
   Hamurapi:
     build: {targets: {Hamurapi: all, HamurapiTests: [test]}}
     test: {targets: [HamurapiTests]}
