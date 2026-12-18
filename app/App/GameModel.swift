@@ -2,7 +2,7 @@ import SwiftUI
 
 @Observable final class GameModel {
     enum Phase { case title, card, orders, report, over }
-    enum Mode: String, Codable { case story, classic, daily }
+    enum Mode: String, Codable { case story, classic, daily, past }   // past: an earlier day's daily game, part of Pro
     enum Difficulty: String, Codable, CaseIterable {
         case easy, normal, hard
         var rules: Rules { self == .easy ? .easy : self == .hard ? .hard : .normal }
@@ -45,6 +45,8 @@ import SwiftUI
 
     var best: String { didSet { defaults.set(best, forKey: "best") } }
     var reigns: Int { didSet { defaults.set(reigns, forKey: "reigns") } }
+    /// Every reign ever finished, newest first.
+    var book: [Reign] { Reign.load(defaults) }
     var dailyDay: Int { didSet { defaults.set(dailyDay, forKey: "dailyDay") } }
     var dailyGrade: String { didSet { defaults.set(dailyGrade, forKey: "dailyGrade") } }
 
@@ -76,7 +78,7 @@ import SwiftUI
         let link = "hamurapi.jaybulb.com"
         if city.impeached { return "I got thrown out as king in year \(log.count) of Hamurapi. Can you do better? \(link)" }
         let each = city.people == 0 ? "nobody left" : String(format: "%.1f acres each", Double(city.acres) / Double(city.people))
-        let what = mode == .daily ? "played today's game" : "was king for 10 years"
+        let what = mode == .daily ? "played today's game" : mode == .past ? "played the game of \(Reign.date(day))" : "was king for 10 years"
         return "I \(what) in Hamurapi and got \(grade(city).rawValue). \(fmt(city.starvedTotal)) starved, \(each). \(link)"
     }
 
@@ -98,10 +100,10 @@ import SwiftUI
     // MARK: a reign
 
     /// Wipes the last reign and seats a new one. Everything a reign owns is reset here and nowhere else.
-    private func fresh(_ mode: Mode, level: Difficulty) {
+    private func fresh(_ mode: Mode, level: Difficulty, on past: Int? = nil) {
         self.mode = mode
-        day = Self.today
-        let seed = fixedSeed ?? (mode == .daily ? UInt64(day) : UInt64.random(in: .min ... .max))
+        day = past ?? Self.today
+        let seed = fixedSeed ?? (mode == .daily || mode == .past ? UInt64(day) : UInt64.random(in: .min ... .max))
         rng = SplitMix(x: seed)
         storyRng = SplitMix(x: seed ^ 0x5707)
         playing = level
@@ -115,6 +117,13 @@ import SwiftUI
     func begin(_ mode: Mode = .story) {
         stopDemo()
         fresh(mode, level: mode == .story ? difficulty : .normal)
+        enterYear()
+    }
+
+    /// The daily game of an earlier day, with that day's dice.
+    func begin(past day: Int) {
+        stopDemo()
+        fresh(.past, level: .normal, on: day)
         enterYear()
     }
 
@@ -178,6 +187,7 @@ import SwiftUI
         guard !demo else { return }
         let g = grade(city)
         reigns += 1
+        Reign.add(Reign(ended: .now, mode: mode, day: day, grade: g.rawValue, people: city.people, acres: city.acres, starved: city.starvedTotal), to: defaults)
         if best.isEmpty || g > (Grade(rawValue: best) ?? .f) { best = g.rawValue }
         if mode == .daily && dailyDay != day { dailyDay = day; dailyGrade = g.rawValue }
         clearSave()

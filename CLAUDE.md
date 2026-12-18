@@ -15,6 +15,10 @@ Hamurapi is Hamurabi (1968) as a game you can watch. The store name Hamurabi was
 - Root stays small: README, CLAUDE, LICENSE, roadmap, the two Python files, `icon.svg`, `wrangler.toml`. Every other doc goes in `docs/`, `SECURITY.md` in `.github/`. `/tidy` puts a repo back in this shape
 - No sand or beige in the art or the UI. Off-white, ink and the terracotta accent `#b5502c`
 
+## Hamurapi Pro (Apple apps, from 1.1.0)
+
+`app/App/AppPro.swift` is the same file in every app; `HamurapiPro.swift` has this app's words, past games and the reign book. A past game is mode `.past`: the daily seed of an earlier day, and it never touches today's record. Keep `app/UITests/Hamurapi.storekit` the same as App Store Connect. Money: `docs/MONEY.md`.
+
 ## The loop
 
 Current state and next steps: `docs/LOOP-HANDOFF.md`.
