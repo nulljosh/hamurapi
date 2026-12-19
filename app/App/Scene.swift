@@ -28,13 +28,14 @@ struct GameScene: View {
     /// Points at the bottom of the window the controls cover.
     let reserve: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || snap.frozenAge != nil)) { tl in
             Canvas(rendersAsynchronously: false) { ctx, size in
                 let still = reduceMotion || snap.frozenAge != nil
                 var p = Painter(ctx: ctx, size: size, reserve: reserve, snap: snap,
-                                t: still ? 1.0 : tl.date.timeIntervalSinceReferenceDate, still: reduceMotion)
+                                t: still ? 1.0 : tl.date.timeIntervalSinceReferenceDate, still: reduceMotion, night: scheme == .dark)
                 p.drawAll()
             }
         }
@@ -45,14 +46,14 @@ struct GameScene: View {
 
 private struct Painter {
     var ctx: GraphicsContext
-    let size: CGSize, snap: SceneSnapshot, t: Double
+    let size: CGSize, snap: SceneSnapshot, t: Double, night: Bool
     let s: CGFloat                 // screen points per art pixel
     let W: Double, UH: Double, hz: Double
     let rt: Double                 // seconds into the year's report; huge when there is none
     var images: [String: GraphicsContext.ResolvedImage] = [:]
 
-    init(ctx: GraphicsContext, size: CGSize, reserve: CGFloat, snap: SceneSnapshot, t: Double, still: Bool) {
-        self.ctx = ctx; self.size = size; self.snap = snap; self.t = t
+    init(ctx: GraphicsContext, size: CGSize, reserve: CGFloat, snap: SceneSnapshot, t: Double, still: Bool, night: Bool) {
+        self.ctx = ctx; self.size = size; self.snap = snap; self.t = t; self.night = night
         s = max(2, min(size.width / 300, size.height / 190).rounded())
         W = Double(size.width / s)
         UH = max(80, Double((size.height - reserve) / s))
@@ -141,6 +142,11 @@ private struct Painter {
         drawFolk()
         drawEvents()
         drawWeather()
+        if night {  // dark mode: the same picture after sunset, one blue wash over everything painted so far
+            var wash = ctx
+            wash.blendMode = .multiply
+            wash.fill(Path(CGRect(origin: .zero, size: size).insetBy(dx: -4 * s, dy: -4 * s)), with: .color(Theme.night))
+        }
         let since = t - snap.yearStart
         if snap.yearStart > 0, snap.report == nil, snap.grade == nil, since >= 0, since < 2.2 {  // each year opens with its number
             var c = ctx
@@ -415,7 +421,7 @@ private struct Painter {
     mutating func drawEvents() {
         guard let r = snap.report else { return }
         let gx = granaryX, gy = hz - 8
-        let ink = Theme.ink, bad = Theme.accent, good = Color(red: 0.20, green: 0.41, blue: 0.16)
+        let ink = Theme.paintInk, bad = Color(red: 0.710, green: 0.314, blue: 0.173), good = Color(red: 0.20, green: 0.41, blue: 0.16)
 
         // Harvest grain flies to the granary.
         for i in 0..<min(r.harvest / 150, 40) {
