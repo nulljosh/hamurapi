@@ -3,6 +3,8 @@ let SPR = {};                 // name -> [x, y, w, h] on the sheet
 const SHEET = new Image();
 const LOOKS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"];
 const INK = "#23262d", ACCENT = "#b5502c", GOOD = "#33692a";
+const NIGHT = "#5c6b94", NIGHT_INK = "#f2f3f5";   // dark mode: the wash over the scene, and the year's number on top of it
+const DARK = matchMedia("(prefers-color-scheme: dark)");
 
 // Every sprite sits on one sheet, so the art arrives whole or not at all.
 function loadSprites() {
@@ -328,12 +330,18 @@ function paintScene(cv, snap, now, reserve, reduceMotion) {
       rect(rnd(i, 11) * W + Math.sin(t * 2 + i) * 3, (t * (12 + rnd(i, 9) * 18) + rnd(i, 10) * UH) % (UH + 10) - 5, 2, 2, `rgb(${colors[i % 4]})`);
   }
 
+  if (DARK.matches) {  // dark mode: the same picture after sunset, one blue wash over everything painted so far
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = NIGHT; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.restore();
+  }
+
   // each year opens with its number
   const since = t - (snap.yearStart || 0);
   if (snap.yearStart > 0 && !r && !snap.grade && since >= 0 && since < 2.2) {
     ctx.globalAlpha = Math.min(1, since / 0.3) * Math.min(1, (2.2 - since) / 0.6);
     ctx.font = `800 ${Math.max(26 * dpr, 11 * s)}px -apple-system,system-ui,"Segoe UI",sans-serif`;
-    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = INK;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = DARK.matches ? NIGHT_INK : INK;
     ctx.fillText(`Year ${snap.year}`, cv.width / 2, hz * 0.45 * s);
     ctx.globalAlpha = 1;
   }

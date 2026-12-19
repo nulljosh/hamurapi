@@ -36,7 +36,6 @@ struct RootView: View {
         .background(Theme.sky)
         .foregroundStyle(Theme.ink)
         .tint(Theme.accent)
-        .preferredColorScheme(.light)
         .sheet(isPresented: $showRules) { SettingsSheet(game: game) }
         .onAppear {
             if let shot = ProcessInfo.processInfo.environment["HAMURABI_SHOT"] { game.stage(shot) }
@@ -225,7 +224,7 @@ struct OrdersPanel: View {
             if !word.isEmpty {
                 Text(word).font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.white.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12))
             }
             if compact {
                 VStack(spacing: 8) { land; feed; plant; summary }
@@ -417,7 +416,6 @@ struct SettingsSheet: View {
         .foregroundStyle(Theme.ink)
         .tint(Theme.accent)
         .background(Theme.sky)
-        .preferredColorScheme(.light)
         #if os(macOS)
         .frame(width: 480, height: 640)
         #endif
