@@ -5,7 +5,6 @@ workers_dev = false
 # The game was called Hamurabi until the App Store name was taken. The old address still serves the site.
 routes = [
   { pattern = "hamurapi.jaybulb.com", custom_domain = true },
-  { pattern = "hamurabi.jaybulb.com", custom_domain = true },
 ]
 
 [assets]
