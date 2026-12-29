@@ -58,7 +58,7 @@ Everything else sits on top of the rules: the story, the robot king, the drawn c
 | `web/play/manifest.webmanifest`, `sw.js` | Make the web game installable and playable with no internet. |
 | `web/privacy.html` | The privacy page the store listing links to. |
 | `web/trailer.mp4`, `web/shots/` | The trailer (not on the page yet) and the four screenshots on the landing page. |
-| `wrangler.toml` | Serves `web/` at hamurapi.heyitsmejosh.com. Deploy with `npx wrangler deploy`. |
+| `wrangler.toml` | Serves `web/` at hamurapi.jaybulb.com. Deploy with `npx wrangler deploy`. |
 
 ## The App Store
 
