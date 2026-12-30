@@ -1,264 +1,473 @@
 """Draws every sprite and copies the story into the app and the web game. Run: python3 art/build.py
-Sprites go to app/App/Sprites, and as one sheet to web/play/sprites.png. story.json goes beside them."""
-import json, os, shutil
+Sprites go to app/App/Sprites, and as one sheet to web/play/sprites.png. story.json goes beside them.
+Two sprite pixels make one art pixel, the unit both scenes lay out in (DENSITY in Scene.swift and scene.js)."""
+import json, math, os, shutil
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PAL = {
-    "k": "#23262d", "w": "#ffffff", "g": "#e4e7eb", "G": "#b9bfc8", "s": "#7a8494", "S": "#4d5561",
-    "r": "#b5502c", "R": "#8a3a1f", "o": "#dd7d52", "b": "#3b7bc6", "B": "#a6cbee",
-    "n": "#58993b", "N": "#33692a", "y": "#e8b02e", "Y": "#b98717", "t": "#a8744f", "m": "#8a6b55",
-    "z": "#8cb447", "Z": "#5f7f2c", "e": "#d04a4a",
-    # skin and hair, so the city is not one face repeated
-    "1": "#f6d9bd", "2": "#e6b98c", "3": "#c68d5c", "4": "#8f5e3c", "5": "#5e3d28",
-    "H": "#5a3b24", "L": "#d2a84a", "A": "#9c4a26", "W": "#c9ccd2",
-}
+DARK, SHADE, WARM = (24, 21, 40), (38, 36, 78), (255, 246, 222)
+C = {k: tuple(int(v[i:i + 2], 16) for i in (0, 2, 4)) for k, v in dict(
+    ink="23262d", white="f7f7f5", plaster="e3e5ea", stone="9aa2b1", slate="68728a", steel="b9bfc8",
+    terra="b5502c", ember="dd7d52", blue="3b6fc0", sky="a6cbee", teal="2f8a86", leaf="58993b", pine="2f6b3a",
+    gold="e8b02e", ochre="b98717", wood="7d5a48", bark="8a6b55", plum="7c4a78", rose="c9646a", red="d04a4a",
+    camel="b07a52", ox="7a5240", fur="8a8f9c", ginger="dc8444", moss="8cb447", glow="ffd36b",
+    s1="f6d3b3", s2="e2ab80", s3="c08457", s4="8f5e3c", s5="66432e", sick="a9c26a",
+    black="33303c", brown="5a3b24", blond="d2a84a", auburn="9c4a26", grey="c9ccd2").items()}
 
-def rgba(ch):
-    h = PAL[ch].lstrip("#")
-    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+def mix(a, b, k): return tuple(a[i] + (b[i] - a[i]) * k for i in range(3))
+def tone(name, t):
+    """Five steps of one colour. Shade leans cool and violet, light leans warm."""
+    c = C[name]
+    return mix(c, SHADE, min(-t * 0.26, 0.7)) if t < 0 else mix(c, WARM, min(t * 0.27, 0.7))
 
-class Sprite:
+class Art:
     def __init__(self, w, h): self.w, self.h, self.px = w, h, {}
-    def put(self, x, y, ch):
-        if 0 <= x < self.w and 0 <= y < self.h:
-            if ch == ".": self.px.pop((x, y), None)
-            else: self.px[(x, y)] = ch
-    def rect(self, x, y, w, h, ch):
-        for j in range(h):
-            for i in range(w): self.put(x + i, y + j, ch)
-    def rows(self, rows, sub=None, ox=0, oy=0):
-        for j, row in enumerate(rows):
-            for i, ch in enumerate(row):
-                if ch != ".": self.put(ox + i, oy + j, (sub or {}).get(ch, ch))
-        return self
+    def put(self, x, y, m, t=0, a=255):
+        x, y = int(x), int(y)
+        if 0 <= x < self.w and 0 <= y < self.h: self.px[(x, y)] = tuple(int(v) for v in tone(m, t)) + (a,)
+    def wipe(self, x, y): self.px.pop((x, y), None)
+    def box(self, x, y, w, h, m, t=0):
+        for j in range(int(h)):
+            for i in range(int(w)): self.put(x + i, y + j, m, t)
+    def dots(self, pts, m, t=0):
+        for x, y in pts: self.put(x, y, m, t)
+    def ball(self, cx, cy, rx, ry, m, t=0, a=255, keep=None):
+        """An ellipse lit as a ball from the top left."""
+        for y in range(math.floor(cy - ry), math.ceil(cy + ry) + 1):
+            for x in range(math.floor(cx - rx), math.ceil(cx + rx) + 1):
+                nx, ny = (x - cx) / rx, (y - cy) / ry; d = nx * nx + ny * ny
+                if d > 1 or (keep and not keep(x, y)): continue
+                l = -0.52 * nx - 0.66 * ny + 0.54 * math.sqrt(1 - d)
+                self.put(x, y, m, t + (1 if l > 0.82 else 0 if l > 0.36 else -1 if l > -0.12 else -2), a)
+    def lathe(self, y0, y1, edges, m, t=0):
+        """Rows between two edges, lit as if the shape were round: robes, trunks, pots, towers."""
+        for y in range(int(y0), int(y1)):
+            l, r = edges(y); l, r = round(l), round(r)
+            for x in range(l, r + 1):
+                u = (x - l) / max(r - l, 1)
+                self.put(x, y, m, t + (1 if u < 0.2 else 0 if u < 0.62 else -1 if u < 0.88 else -2))
+    def limb(self, x0, y0, x1, y1, r, m, t=0):
+        n = int(max(abs(x1 - x0), abs(y1 - y0)) * 2) + 1
+        for i in range(n + 1):
+            x, y = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n
+            for j in range(math.floor(y - r), math.ceil(y + r) + 1):
+                for k in range(math.floor(x - r), math.ceil(x + r) + 1):
+                    if (k - x) ** 2 + (j - y) ** 2 <= r * r: self.put(k, j, m, t + (0 if k <= x + r * 0.35 else -1))
     def image(self, soft=False):
-        """Flat pixels in, shaded pixels out. Light comes from the top left and leans warm, shade leans cool,
-        and the outline takes a dark version of the colour it wraps instead of flat black."""
+        """The outline is a deep version of the colour it wraps, never flat black."""
         im = Image.new("RGBA", (self.w + 2, self.h + 2), (0, 0, 0, 0))
-        solid = set(self.px)
-        for (x, y), ch in self.px.items():
-            r, g, b, a = rgba(ch)
-            lit = (x, y - 1) not in solid or (x - 1, y) not in solid
-            dark = (x, y + 1) not in solid or (x + 1, y) not in solid
-            if lit and not dark: r, g, b = r * 1.10 + 8, g * 1.08 + 4, b * 1.02
-            elif dark and not lit: r, g, b = r * 0.80, g * 0.82, b * 0.90 + 6
-            elif self.px.get((x, y - 1)) not in (None, ch): r, g, b = r * 0.94, g * 0.94, b * 0.96  # a soft step under each colour change
-            im.putpixel((x + 1, y + 1), (min(255, int(r)), min(255, int(g)), min(255, int(b)), a))
+        for (x, y), c in self.px.items(): im.putpixel((x + 1, y + 1), c)
         if not soft:
-            for (x, y), ch in self.px.items():
-                r, g, b, _ = rgba(ch)
-                edge = (int(r * 0.32 + 8), int(g * 0.32 + 10), int(b * 0.36 + 18), 240)
-                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                    if (x + dx, y + dy) not in solid: im.putpixel((x + dx + 1, y + dy + 1), edge)
+            for (x, y), c in self.px.items():
+                edge = tuple(int(v) for v in mix(c, DARK, 0.74)) + (255,)
+                for dx, dy in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+                    if (x + dx, y + dy) not in self.px: im.putpixel((x + dx + 1, y + dy + 1), edge)
         return im
 
-def from_rows(rows, sub=None):
-    w = len(rows[0]); assert all(len(r) == w for r in rows), rows
-    return Sprite(w, len(rows)).rows(rows, sub)
+OUT, SOFT = {}, set()
+def add(name, art, soft=False):
+    OUT[name] = art
+    if soft: SOFT.add(name)
 
-OUT = {}
-SOFT = {"cloud_a", "cloud_b", "ghost", "plague", "grain", "spark", "bird_0", "bird_1", "skull", "rat_0", "rat_1",
-        "flame_0", "flame_1", "fish", "sun_0", "sun_1"} | {f"wheat_{a}_{b}" for a in ("0", "1", "2", "dry") for b in (0, 1)}  # no outline
+# ---- people. A look is skin, hair, tunic, second colour, long robe, hat, beard, long hair, and what they carry.
+LOOKS = dict(
+    a=("s1", "brown", "terra", "white", False, None, True, False, None),
+    b=("s4", "black", "blue", "gold", False, "wrap", False, False, "sack"),
+    c=("s2", "blond", "leaf", "ochre", False, "straw", False, False, "hoe"),
+    d=("s5", "black", "slate", "steel", True, "hood", False, False, "staff"),
+    e=("s3", "auburn", "ember", "blue", False, "band", False, True, None),
+    f=("s1", "auburn", "blue", "gold", True, None, False, True, "jar"),
+    g=("s3", "black", "terra", "ink", False, "straw", True, False, None),
+    h=("s5", "grey", "teal", "gold", True, None, True, False, "staff"),
+    i=("s2", "black", "white", "terra", False, "wrap", True, False, None),
+    j=("s4", "black", "gold", "plum", False, "bald", False, False, "sack"),
+    k=("s1", "blond", "plum", "rose", True, "band", False, True, "basket"),
+    l=("s2", "brown", "rose", "blue", True, "wrap", False, True, "jar"),
+    sick=("sick", "black", "moss", "pine", False, None, False, False, None))
 
-# villagers: a 4-frame walk and a 2-frame cheer, in a dozen outfits, plus the sick green set
-BODY = {"swing_a": [".cccccc.", "tcccccc.", "t.eeeet.", "..cccc.t", "..cccc.."],
-        "rest":    [".cccccc.", "tcccccct", "t.eeee.t", "..cccc..", "..cccc.."],
-        "swing_b": [".cccccc.", ".cccccct", ".teeee.t", "t.cccc..", "..cccc.."],
-        "cheer":   [".cccccc.", "..cccc..", "..eeee..", "..cccc..", "..cccc.."]}
-LEGS = {"wide": ["..p..p..", ".p....p.", "kk....kk"], "apart": ["..p..p..", "..p..p..", ".kk..kk."], "together": ["...pp...", "...pp...", "..kkkk.."]}
-ROBE = {"wide": ["..cccc..", ".cccccc.", "kk....kk"], "apart": ["..cccc..", "..cccc..", ".kk..kk."], "together": ["..cccc..", "..cccc..", "..kkkk.."]}
-WALK = [("swing_a", "wide"), ("rest", "apart"), ("swing_b", "together"), ("rest", "apart")]
-HATS = {None: ("........", "..hhhh.."), "bald": ("........", "..tttt.."), "straw": ("..YYYY..", "yyyyyyyy"),
-        "wrap": ("..bbbb..", ".bbbbbb."), "band": ("..hhhh..", "..bbbb.."), "hood": ("..cccc..", ".cccccc.")}
-
-def person(look, body, legs, arms=None):
-    """One villager frame. look = (tunic, skin, hair, hat, hat colour, robe, belt, trousers)."""
-    tunic, skin, hair, hat, hatc, robe, belt, trousers = look
-    side = "c" if hat == "hood" else "."
-    rows = list(HATS[hat]) + [f".{side}tttt{side}.", f".{side}tttt{side}.", "...tt..."] + BODY[body] + (ROBE if robe else LEGS)[legs]
-    if arms is not None:  # arms up beside the head; the second frame reaches higher
-        for y, cols in ((2, (0, 7)), (3, (0, 7)), (4, (1, 6) if arms == 0 else (0, 1, 6, 7))) + (((1, (0, 7)),) if arms == 0 else ()):
-            rows[y] = "".join("t" if x in cols and ch == "." else ch for x, ch in enumerate(rows[y]))
-    return from_rows(rows, {"c": tunic, "t": skin, "h": hair, "b": hatc, "e": belt or tunic, "p": trousers})
-
-#            tunic skin hair  hat      hat colour  robe   belt  trousers
-LOOKS = dict(a=("r", "1", "H", None,    "w",        False, None, "k"),
-             b=("b", "4", "k", "wrap",  "w",        False, "y",  "S"),
-             c=("n", "2", "L", "straw", "y",        False, None, "m"),
-             d=("s", "5", "k", "hood",  "s",        True,  "m",  "k"),
-             e=("o", "3", "A", "band",  "b",        False, None, "k"),
-             f=("b", "1", "A", None,    "w",        True,  "y",  "k"),
-             g=("r", "3", "k", "straw", "y",        False, "k",  "S"),
-             h=("n", "5", "W", None,    "w",        True,  "y",  "k"),
-             i=("G", "2", "k", "wrap",  "r",        False, "r",  "m"),
-             j=("y", "4", "k", "bald",  "w",        False, "m",  "S"),
-             k=("m", "1", "L", "band",  "r",        False, None, "k"),
-             l=("o", "2", "H", "wrap",  "b",        True,  "b",  "k"),
-             sick=("z", "2", "k", None, "w",        False, None, "Z"))
-for name, look in LOOKS.items():
-    for f, (body, legs) in enumerate(WALK): OUT[f"villager_{name}_{f}"] = person(look, body, legs)
-    if name != "sick":
-        OUT[f"cheer_{name}_0"] = person(look, "cheer", "apart", 0)
-        OUT[f"cheer_{name}_1"] = person(look, "cheer", "wide", 1)
-
-g = from_rows(["..BBBB..", ".BBBBBB.", ".BkBBkB.", ".BBBBBB.", ".BBBBBB.", ".BBBBBB.", ".BBBBBB.", ".BBBBBB.", ".BB.BB.B", ".B..B..."])
-OUT["ghost"] = g
-OUT["tombstone"] = from_rows([".ssss.", "sGGGGs", "sGsGGs", "sGGGGs", "sGGGGs", "sGGGGs", "SSSSSS", "SSSSSS"])
-OUT["skull"] = from_rows([".kkkkk.", "kwwwwwk", "kwkwkwk", "kwwwwwk", ".kwwwk.", ".kwkwk.", "..kkk.."])
-OUT["grain"] = from_rows([".y.", "yYy", ".y."])
-OUT["flag_0"] = from_rows(["krrrr.", "krrrrR", "krrrR.", "k.....", "k.....", "k.....", "k.....", "k.....", "k.....", "kk...."])
-OUT["flag_1"] = from_rows(["krrr..", "krrrrr", "k.rrrR", "k.....", "k.....", "k.....", "k.....", "k.....", "k.....", "kk...."])
-# a fight: a dust cloud with fists, feet and stars flying out of it
-OUT["scuffle_0"] = from_rows(["..y..ggg....y..", ".2ggggggggg....", "2ggwgggggggk...", ".ggggggwggggkk.", "gggggggggggGG..", ".GgwggggggggG2.", "..GGggggggGG22.", ".kkGGGGGGGG....", "..k...GG...y..."])
-OUT["scuffle_1"] = from_rows(["..ggg.....y....", ".gggggggggg22..", "kggggwggggg2...", "kkgggggggggg.y.", ".ggwgggggggGG..", "2GgggggggggGGk.", "22GGgggwggGGkk.", "..y.GGGGGGG....", ".....GGG......."])
-def sheep(frame):  # frame 1 has its head down in the grass
-    return from_rows(["...ww.ww....", ".wwwwwwwww..", "wwwGwwwwwSSS", "wwwwwwGwwSwS", "wGwwwwwwwwSS", ".wwwwGwwww..", "..SS...SS...", "..SS...SS..."] if frame == 0 else
-                     ["...ww.ww....", ".wwwwwwwww..", "wwwGwwwwww..", "wwwwwwGwwww.", "wGwwwwwwwSSS", ".wwwwGwwwSwS", "...SS.SS..SS", "...SS.SS...."])
-OUT["sheep_0"], OUT["sheep_1"] = sheep(0), sheep(1)
-OUT["fish"] = from_rows(["s..bbbb.", "ssbbbbkb", "ssbBBBb.", "s..bb..."])
-# a ginger cat: ears, a tail that flicks, white socks
-OUT["cat_0"] = from_rows(["........o..o", "........oooo", "o.......ooko", "o..ooooooooo", ".oooroorooo.", "..oooooooo..", "..o.o..o.o..", "..w.w..w.w.."])
-OUT["cat_1"] = from_rows(["........o..o", ".o......oooo", ".o......ooko", ".o.ooooooooo", ".oooroorooo.", "..oooooooo..", "...oo..oo...", "...ww..ww..."])
-
-def house(roof, shade, w=18, h=14):
-    """A mudbrick house: flat roof with a coloured awning, a door to one side, one window, roof beams poking out."""
-    s = Sprite(w, h)
-    s.rect(0, 0, w, 3, shade); s.rect(1, 0, w - 2, 2, roof)
-    s.rect(1, 3, w - 2, h - 3, "g"); s.rect(w - 5, 3, 4, h - 3, "G"); s.rect(1, h - 2, w - 2, 2, "s")
-    for x in range(3, w - 3, 4): s.put(x, 4, "m")                       # beam ends under the roof
-    s.rect(3, h - 8, 4, 6, "m"); s.rect(3, h - 8, 4, 1, "S"); s.put(6, h - 5, "y")  # wooden door with a latch
-    s.rect(w - 9, 6, 4, 4, "S"); s.rect(w - 8, 7, 2, 2, "B"); s.rect(w - 10, 10, 6, 1, "s")  # window and sill
+def person(look, f=0, cheer=None, ill=False):
+    skin, hair, cloth, trim, robe, hat, beard, long, item = look
+    s = Art(26, 40); g = 38; cx = 12
+    near = (4, 1, -4, -1)[f] if cheer is None else (-3, -4)[cheer]
+    far = -near
+    up = 2 if cheer == 1 else 0            # the jump
+    lean = 1 if ill else 0
+    def leg(dx, raised, t):
+        fx, fy = cx + dx, g - 1 - raised - up
+        s.limb(cx + (1 if dx > 0 else -1), 28 - up, fx, fy - 1, 1.3, skin, t)
+        s.box(fx - 1, fy, 4, 1, "wood", t); s.box(fx - 1, fy - 1, 3, 1, "wood", t + 1)
+    leg(far, 2 if f == 3 else 0, -1)
+    if cheer is None:                      # the far arm swings against the far leg
+        s.limb(cx + 2 + lean, 19, cx + 2 + near * 0.9, 25, 1.2, skin, -1)
+    leg(near, 2 if f == 1 else 0, 0)
+    y = -up
+    if long: s.lathe(12 + y, 22 + y, lambda _: (cx - 5, cx - 1), hair, -1)
+    if robe:
+        s.lathe(18 + y, 35 + y, lambda q: (cx - 3.6 - (q - 18 - y) * 0.13 + lean, cx + 3.6 + (q - 18 - y) * 0.13 + near * 0.05), cloth)
+        s.box(cx - 5, 34 + y, 12, 1, trim)
+    else:
+        s.lathe(18 + y, 30 + y, lambda q: (cx - 3.6 - max(0, q - 24 - y) * 0.3 + lean, cx + 3.8 + max(0, q - 24 - y) * 0.3), cloth)
+        for x in range(cx - 5, cx + 7, 2): s.put(x, 30 + y, cloth, -1)   # a fringed hem
+    for i in range(8): s.box(cx - 3 + i + lean, 18 + i + y, 2, 1, trim, 0 if i < 5 else -1)   # the shawl, over one shoulder
+    s.box(cx - 3, 25 + y, 8, 1, trim, -1)
+    hx, hy = cx + 0.6 + lean * 2, 12.5 + y + lean * 2
+    if cheer is not None:
+        for d in (-1, 1): s.limb(cx + d * 4, 19 + y, cx + d * (7 if cheer == 0 else 8), (11 if cheer == 0 else 8) + y, 1.3, skin, 0 if d < 0 else -1)
+    # head: hair behind, face, then hair, beard and hat on top
+    s.ball(hx - 0.4, hy - 0.5, 5.2, 5.4, hair)
+    s.ball(hx + 0.4, hy + 0.3, 4.6, 4.7, skin)
+    fringe = lambda x, q: q < hy - 2.4 or (x < hx - 2.6 and q < hy + 2)
+    if hat != "bald": s.ball(hx - 0.2, hy - 0.3, 5.0, 5.2, hair, keep=fringe)
+    else: s.ball(hx, hy, 4.9, 5.0, skin, keep=lambda x, q: q < hy + 1)
+    ex, ey = int(hx), int(hy)
+    for x in (ex + 1, ex + 4): s.box(x, ey, 1, 2, "ink", -1)
+    if cheer is not None: s.box(ex + 2, ey + 3, 2, 1, "red", -1)
+    if ill: s.box(ex + 2, ey + 3, 2, 1, "pine", -1)
+    if beard: s.ball(hx + 1, hy + 2.6, 4, 3.4, hair, keep=lambda x, q: q > hy + 2 and not (q == ey + 3 and ex + 2 <= x <= ex + 3))
+    if hat == "straw":
+        s.ball(hx, hy - 5, 3.6, 3.4, "gold"); s.box(ex - 6, ey - 3, 14, 1, "gold", 1); s.box(ex - 5, ey - 2, 12, 1, "ochre"); s.box(ex - 3, ey - 4, 7, 1, trim)
+    elif hat == "wrap":
+        s.ball(hx, hy - 4, 5.6, 3.4, trim); s.box(ex - 4, ey - 3, 9, 1, trim, -1); s.dots([(ex - 5, ey), (ex - 5, ey - 1), (ex - 6, ey + 1)], trim, -1); s.box(ex + 1, ey - 5, 2, 2, "red" if trim != "terra" else "gold")
+    elif hat == "band": s.box(ex - 4, ey - 3, 9, 2, trim); s.box(ex - 4, ey - 2, 9, 1, trim, -1)
+    elif hat == "hood":
+        s.ball(hx - 0.4, hy, 6, 6.2, cloth, keep=lambda x, q: q < hy - 2 or x < hx - 2 or (x > hx + 4 and q < hy + 2)); s.lathe(17 + y, 20 + y, lambda q: (cx - 5, cx + 5), cloth, 0)
+    # the near arm, and whatever is in it
+    if cheer is None:
+        hand = (cx - 1 - near * 0.9 + lean, 26 - abs(near) * 0.25)
+        if ill: hand = (cx + 3, 23)
+        elif item in ("sack", "basket", "jar"): hand = (cx - 4, 12 + (item != "basket") * 3)
+        elif item in ("staff", "hoe"): hand = (cx + 6, 23)
+        if item == "staff": s.box(cx + 6, 11, 1, 26, "wood", 1); s.box(cx + 7, 11, 1, 26, "wood", -1); s.ball(cx + 6.5, 10, 1.5, 1.5, "gold")
+        if item == "hoe": s.box(cx + 6, 9, 1, 27, "wood", 1); s.box(cx + 7, 9, 5, 2, "steel"); s.box(cx + 10, 11, 2, 2, "steel", -1)
+        if item == "sack": s.ball(cx - 6, 16, 4, 4.6, "ochre", 1); s.box(cx - 7, 11, 3, 1, "terra")
+        if item == "jar": s.ball(cx - 6, 14, 3.4, 4, "terra", 0); s.box(cx - 7, 9, 3, 2, "terra", 1); s.box(cx - 8, 14, 5, 1, "white")
+        if item == "basket":
+            s.lathe(3, 7, lambda q: (cx - 5 + (q - 3) * 0.5, cx + 6 - (q - 3) * 0.5), "ochre"); s.dots([(cx - 3, 5), (cx, 5), (cx + 3, 5)], "ochre", -2)
+            for i, m in enumerate(("red", "leaf", "gold", "red")): s.ball(cx - 3 + i * 2.4, 2.4, 1.4, 1.4, m)
+        s.limb(cx - 2 + lean, 20, *hand, 1.4, skin)
+        s.box(cx - 3 + lean, 18, 3, 3, cloth, 1)     # sleeve
     return s
-OUT["house_a"] = house("r", "R")
-OUT["house_b"] = house("b", "S", 16, 12)
-OUT["house_c"] = house("n", "N", 14, 13)
-
-z = Sprite(56, 40)
-for (x, y, w, h) in ((0, 26, 56, 14), (6, 16, 44, 10), (14, 8, 28, 8)):
-    z.rect(x, y, w, h, "s"); z.rect(x, y, w, 1, "G"); z.rect(x, y + h - 2, w, 2, "S")
-    for yy in range(y + 3, y + h - 2, 3):
-        for xx in range(x + (yy % 2) * 2, x + w, 5): z.put(xx, yy, "S")
-for i, y in enumerate(range(8, 40)):
-    z.rect(25, y, 6, 1, "r" if i % 2 == 0 else "R")
-z.rect(26, 0, 12, 3, "r"); z.rect(26, 0, 12, 1, "o"); z.rect(27, 3, 10, 5, "g"); z.rect(30, 4, 4, 4, "k")
-OUT["ziggurat"] = z
+for name, look in LOOKS.items():
+    for f in range(4): add(f"villager_{name}_{f}", person(look, f, ill=name == "sick"))
+    if name != "sick":
+        for f in (0, 1): add(f"cheer_{name}_{f}", person(look, cheer=f))
 
 def king(frame):
-    rows = [".y.yy.y.y.", "..yyyyyy..", "..tttttt..", "..tkttkt..", "..tttttt..", "..HHHHHH..", "...HHHH...",
-            ".bbbbbbbb.", "tbbbbbbbbt", "tbbyyyybbt", ".bbbbbbbb.", ".bbbbbbbb.", ".bbbbbbbb.", ".bbbbbbbb.", "..kk..kk..", "..kk..kk.."]
-    if frame == 2:  # head down, crown slipping, hands over his face
-        rows[:7] = ["..........", "y.yy.y.y..", ".yyyyyy...", "..tttttt..", "..tttttt..", ".tHHHHHHt.", ".ttHHHHtt."]
-        rows[8], rows[9] = ".bbbbbbbb.", ".bbyyyybb."
-    s = from_rows(rows, {"t": "2"})
-    if frame == 1:  # arm raised, waving
-        for y in (7, 8, 9): s.put(0, y, ".")
-        for y in (2, 3, 4, 5, 6): s.put(0, y, "2")
+    """A long curled beard, a tall gold crown and a cape, after the palace reliefs."""
+    s = Art(30, 48); cx, g = 14, 46; grief = frame == 2; d = 2 if grief else 0
+    s.lathe(20, 45, lambda y: (cx - 6 - (y - 20) * 0.16, cx + 6 + (y - 20) * 0.16), "terra", -1)          # cape
+    for x in (cx - 5, cx + 2): s.box(x, g - 2, 5, 2, "wood")
+    s.lathe(20, 45, lambda y: (cx - 4.6 - (y - 20) * 0.06, cx + 4.8 + (y - 20) * 0.06), "blue")
+    for y in range(31, 43, 4):
+        for x in range(cx - 4 + (y // 4 % 2) * 2, cx + 6, 4): s.put(x, y, "gold")                           # rosettes
+    s.box(cx - 6, 43, 13, 2, "gold"); s.box(cx - 6, 44, 13, 1, "ochre")
+    s.box(cx - 5, 29, 11, 2, "gold"); s.box(cx - 5, 30, 11, 1, "ochre"); s.box(cx, 29, 2, 2, "red")
+    hx, hy = cx + 0.5, 13 + d
+    s.ball(hx, hy, 6, 6, "black"); s.ball(hx + 0.6, hy, 4.9, 5, "s2")
+    if not grief:
+        for x in (cx, cx + 4): s.box(x, hy - 1, 1, 2, "ink", -1); s.box(x - 1, hy - 3, 3, 1, "black")
+    s.lathe(hy + 3, hy + 13, lambda y: (cx - 4 + max(0, y - hy - 8) * 0.6, cx + 6 - max(0, y - hy - 8) * 0.6), "black")
+    for y in range(hy + 4, hy + 12, 2):
+        for x in range(cx - 3 + (y // 2 % 2), cx + 5, 2): s.put(x, y, "black", 2)                           # curls
+    s.box(cx + 1, hy + 3, 3, 1, "red", -1)
+    top = hy - 13 if not grief else hy - 11
+    o = 0 if not grief else -2
+    s.lathe(top + 3, hy - 3, lambda y: (cx - 4 + o, cx + 6 + o), "gold"); s.box(cx - 4 + o, hy - 4, 11, 1, "ochre")
+    for i in range(4): s.box(cx - 4 + o + i * 3, top + 1, 2, 2, "gold", 1)
+    for i, m in enumerate(("red", "blue", "red")): s.box(cx - 2 + o + i * 3, top + 5, 2, 2, m)
+    if grief:   # both hands over his face
+        for k in (-1, 1): s.limb(cx + k * 5, 23, cx + 1 + k * 2, hy, 1.7, "s2", 0 if k < 0 else -1)
+    else:
+        s.limb(cx + 5, 22, cx + 8, 30, 1.8, "s2", -1); s.box(cx + 8, 14, 1, 31, "gold", 1); s.box(cx + 9, 14, 1, 31, "ochre"); s.ball(cx + 8.5, 13, 2.4, 2.4, "gold")
+        if frame == 0: s.limb(cx - 5, 22, cx - 7, 30, 1.8, "s2")
+        else: s.limb(cx - 5, 22, cx - 9, 17, 1.8, "s2"); s.limb(cx - 9, 17, cx - 9, 10, 1.6, "s2")
+        s.limb(cx - 4, 21, cx - 6, 24, 2.2, "blue", 1); s.limb(cx + 5, 21, cx + 6, 24, 2.2, "blue", -1)
     return s
-OUT["king_0"], OUT["king_1"], OUT["king_2"] = king(0), king(1), king(2)
+for f in range(3): add(f"king_{f}", king(f))
 
-def wheat(stage, sway, dry=False):
-    """Two stalks to a tile, one tall and one short, so a field reads as a field and not as a row of pins."""
-    s = Sprite(7, 12); dx = 1 if sway else 0
-    leaf, dk = ("t", "Y") if dry else ("n", "N")
-    for cx, top in ((1, 0), (4, 3)):
-        if stage == 0:
-            s.rect(cx, 10, 1, 2, dk); s.put(cx + dx, 9, leaf)
-            if top: s.put(cx + 1, 10, leaf)
-        elif stage == 1:
-            s.rect(cx, top + 4, 1, 8 - top, dk); s.put(cx - 1, top + 6, leaf); s.put(cx + 1, top + 5, leaf)
-            if dry: s.put(cx + 1, top + 4, dk)           # the tip hangs over
-            else: s.put(cx + dx, top + 3, leaf)
-        else:
-            s.rect(cx, top + 5, 1, 7 - top, "N"); s.put(cx + 1, top + 7, "n"); s.put(cx - 1, top + 8, "n")
-            s.rows([".y.", "yYy", "yyy", "yYy", ".y."], ox=cx - 1 + dx, oy=top)  # the ear
+# ---- the city
+def bricks(s, x, y, w, h, m, t, step=6):
+    for j in range(2, h, 4):
+        for i in range((j // 4 % 2) * step // 2, w - 2, step * 2): s.box(x + i, y + j, 3, 1, m, t)
+
+def ziggurat():
+    s = Art(116, 84)
+    for x, y, w, h in ((0, 54, 116, 30), (14, 32, 88, 22), (28, 16, 60, 16)):
+        for j in range(h):                                                   # walls lean in as they rise
+            inset = round((h - j) * 0.12)
+            for i in range(inset, w - inset):
+                u, k = i / w, i % 10                                         # buttresses catch the light on their left edge
+                s.put(x + i, y + j, "stone", (1 if k == 0 else -1 if k >= 8 else 0) + (-1 if u > 0.74 else 0) + (1 if j < 2 else 0))
+        bricks(s, x + 4, y + 8, w - 8, h - 10, "stone", -2, 7)
+        s.box(x + 3, y + 3, w - 6, 3, "blue"); s.box(x + 3, y + 5, w - 6, 1, "blue", -1)                    # a glazed band
+        for i in range(x + 6, x + w - 6, 6): s.put(i, y + 4, "gold")
+        for i in range(x + 2, x + w - 4, 6): s.box(i, y - 2, 3, 2, "stone", 1 if i < x + w * 0.74 else 0)   # battlements
+        s.box(x, y + h - 1, w, 1, "stone", -2)
+        for i, n in ((8, 9), (11, 6), (15, 11), (w - 20, 10), (w - 16, 6), (w - 11, 12)):                  # hanging gardens
+            for j in range(min(n, h - 4)): s.put(x + i + (j // 3) % 2, y + j, "leaf", 1 if j % 3 == 0 else -1 if j % 2 else 0)
+            s.ball(x + i, y - 1, 3, 2, "leaf")
+    for y in range(16, 84):                                                  # the great stair, wider at the bottom
+        w = 7 + (y - 16) * 0.05
+        for x in range(round(58 - w), round(58 + w) + 1): s.put(x, y, "terra", (1 if y % 3 == 0 else -1 if y % 3 == 2 else 0) - (1 if x > 61 else 0))
+        for x in (58 - w - 1, 58 - w - 2): s.put(round(x), y, "plaster")
+        for x in (58 + w + 1, 58 + w + 2): s.put(round(x), y, "plaster", -1)
+    s.box(56, 3, 28, 14, "plaster"); s.box(77, 3, 7, 14, "plaster", -1)      # the shrine
+    s.box(54, 0, 32, 3, "terra"); s.box(54, 0, 32, 1, "terra", 1); s.box(56, 4, 28, 2, "gold"); s.box(56, 5, 28, 1, "ochre")
+    s.box(66, 8, 8, 9, "ink"); s.box(67, 9, 6, 8, "glow", -1); s.box(68, 11, 4, 6, "glow")
+    for x in (59, 78): s.box(x, 7, 3, 10, "blue"); s.box(x, 7, 1, 10, "blue", 1)
     return s
-for st in range(3):
-    for sw in range(2): OUT[f"wheat_{st}_{sw}"] = wheat(st, sw)
-for sw in range(2): OUT[f"wheat_dry_{sw}"] = wheat(1, sw, True)
+add("ziggurat", ziggurat())
+
+def door(s, x, y, w, h, m="wood"):
+    s.box(x - 1, y - 1, w + 2, h + 1, "stone", -1); s.box(x, y, w, h, m); s.box(x, y, 1, h, m, 1); s.box(x + w // 2, y, 1, h, m, -1); s.put(x + w - 2, y + h // 2, "gold")
+def window(s, x, y, w=5, h=5):
+    s.box(x - 1, y - 1, w + 2, h + 2, "stone", -1); s.box(x, y, w, h, "slate", -2); s.box(x, y, w, 1, "slate"); s.box(x + w // 2, y, 1, h, "wood"); s.box(x - 1, y + h + 1, w + 2, 1, "plaster", 1)
+def awning(s, x, y, w, m, n=5):
+    for j in range(n):
+        for i in range(-j // 2, w + j // 2 + 1): s.put(x + i, y + j, m if (i // 3) % 2 == 0 else "white", (1 if j == 0 else 0) - (1 if j == n - 1 else 0))
+def wall(s, x, y, w, h):
+    for j in range(h):
+        for i in range(w): s.put(x + i, y + j, "plaster", 1 if i < 2 else -1 if i > w * 0.76 else 0)
+    s.box(x, y + h - 3, w, 3, "stone", 0); s.box(x, y + h - 1, w, 1, "stone", -1)
+    s.box(x - 1, y - 1, w + 2, 2, "plaster", 1); s.box(x - 1, y + 1, w + 2, 1, "stone", -1)
+    for i in range(x + 3, x + w - 2, 5): s.box(i, y + 3, 2, 2, "wood", -1)  # roof beams
+    for i, j in ((w - 9, h - 10), (w - 6, h - 8), (4, 8), (7, 10)): s.box(x + i, y + j, 3, 1, "terra", 1)  # bricks showing through
+def house_a():   # two floors, a red awning, a pot on the roof
+    s = Art(38, 38)
+    wall(s, 14, 4, 21, 16); window(s, 21, 11)
+    wall(s, 2, 16, 33, 21); door(s, 7, 26, 7, 11); awning(s, 4, 20, 13, "terra"); window(s, 23, 24, 6, 5)
+    s.ball(7, 13, 3, 3.4, "terra"); s.box(6, 9, 3, 1, "terra", 1); return s
+def house_b():   # low and wide, washing on the roof
+    s = Art(38, 34)
+    for x in (4, 32): s.box(x, 3, 1, 9, "wood")
+    s.box(4, 4, 29, 1, "steel")
+    for x, m in ((7, "blue"), (14, "white"), (21, "ember"), (27, "gold")): s.box(x, 5, 5, 5, m); s.box(x + 4, 5, 1, 5, m, -1)
+    wall(s, 2, 12, 34, 21); door(s, 24, 22, 7, 11, "teal"); awning(s, 21, 16, 13, "blue"); window(s, 6, 20, 5, 5); window(s, 14, 20, 5, 5); return s
+def house_c():   # a beehive house, still built this way
+    s = Art(34, 38)
+    s.lathe(3, 37, lambda y: (16 - 14 * math.sqrt(1 - ((36 - y) / 34) ** 2) if y < 36 else 2, 16 + 14 * math.sqrt(1 - ((36 - y) / 34) ** 2) if y < 36 else 30), "plaster")
+    for y, w in ((12, 9), (20, 12)):
+        for x in range(16 - w, 16 + w, 6): s.box(x, y, 2, 2, "wood", -1)
+    s.box(14, 1, 5, 3, "terra"); door(s, 12, 26, 8, 11, "leaf"); awning(s, 9, 21, 14, "leaf", 4); return s
+add("house_a", house_a()); add("house_b", house_b()); add("house_c", house_c())
+
+def granary(raised):
+    """Two round towers of grain. The stone barn stands on legs so the rats cannot climb in."""
+    s = Art(50, 50); d = 5 if raised else 0
+    if raised:
+        for x in (4, 14, 24, 34, 42): s.lathe(43, 49, lambda y, x=x: (x, x + 4), "stone"); s.box(x - 1, 42, 7, 2, "stone", 1)
+    for cx, r, top, m in ((35, 11, 18, "stone" if raised else "plaster"), (16, 14, 14, "stone" if raised else "plaster")):
+        s.lathe(top, 49 - d, lambda y: (cx - r, cx + r), m)
+        bricks(s, cx - r + 2, top + 6, r * 2 - 4, 40 - top - d, "stone" if not raised else "slate", 0 if not raised else 1)
+        s.box(cx - r, 46 - d, r * 2 + 1, 3, "stone", -1)
+        for j in range(13):                                                  # thatch in steps
+            w = r + 2 - (12 - j) * (r + 1) / 13
+            for x in range(round(cx - w), round(cx + w) + 1):
+                u = (x - cx + w) / (2 * w + 0.01); s.put(x, top - 12 + j, "terra", (1 if u < 0.3 else 0 if u < 0.65 else -1) - (1 if j % 4 == 3 else 0))
+        s.ball(cx, top - 13, 1.6, 1.6, "gold")
+    s.box(12, 28 - d, 9, 21, "stone", -1); s.box(13, 29 - d, 7, 20, "ink"); s.box(13, 40 - d, 7, 9, "gold"); s.box(13, 40 - d, 7, 1, "gold", 1)
+    s.dots([(14, 43 - d), (17, 42 - d), (16, 46 - d), (18, 45 - d)], "ochre")
+    return s
+add("granary", granary(False)); add("granary_stone", granary(True))
+
+def sack():
+    s = Art(14, 14); s.ball(6.5, 8, 6, 5.4, "ochre", 1); s.lathe(1, 4, lambda y: (4, 9), "ochre", 1); s.box(4, 3, 6, 1, "terra"); s.dots([(4, 8), (6, 10), (8, 8)], "ochre", -1); return s
+add("sack", sack())
+def stall():     # a market stall
+    s = Art(40, 34)
+    for x in (3, 35): s.box(x, 8, 2, 25, "wood")
+    s.box(3, 21, 34, 11, "wood"); s.box(3, 21, 34, 2, "wood", 1); s.box(3, 31, 34, 1, "wood", -2)
+    for i, m in enumerate(("red", "leaf", "gold", "ember", "red", "plum")):
+        for k in (0, 2.6): s.ball(7 + i * 5 + k * 0.7, 20 - (k > 0), 1.7, 1.7, m)
+    awning(s, 1, 3, 37, "gold", 8); return s
+add("stall", stall())
 
 def palm(sway):
-    s = Sprite(16, 24)
-    for y in range(7, 24): s.rect(7 if y < 17 else 6, y, 2, 1, "m")
-    for y in range(11, 24, 3): s.put(8 if y < 17 else 7, y, "H")       # rings up the trunk
-    s.rect(5, 23, 4, 1, "m")
-    s.rows(["....nnn..nnn....", "..nnnnnnnnnnnn..", ".nnNnnnnnnnnNnn.", "nnN.nnnnnnnn.Nnn", "nN..nNnnnnNn..Nn", "n..nnN.nn.Nnn..n"], ox=sway, oy=1)
-    s.rows(["...nN..mm..Nn...", "..nN..HmmH..Nn..", "..n....mm....n.."], oy=7)  # the low fronds and two coconuts
+    s = Art(44, 56); tx, ty = 24 + sway, 17
+    for y in range(17, 55):
+        k = (y - 17) / 38; x = tx - 5 * math.sin(k * 1.7)
+        s.lathe(y, y + 1, lambda _: (x - 1.6 - k, x + 1.6 + k), "bark", -1 if y % 4 == 0 else 0)
+    def frond(a, n, t):
+        for i in range(n):
+            u = i / n; x = tx + math.cos(a) * i; y = ty - math.sin(a) * i + u * u * n * 0.62
+            s.put(x, y, "leaf", t + 1); s.put(x, y + 1, "leaf", t)
+            for j in range(1, round(5 * math.sin(min(1, u + 0.15) * math.pi)) + 1): s.put(x - (0.4 if math.cos(a) > 0 else -0.4) * j, y + j + 1, "leaf", t - (j % 2))
+    for a, n, t in ((2.7, 19, -2), (0.4, 19, -2), (1.2, 17, -1), (2.0, 17, -1), (3.2, 20, 0), (-0.05, 20, -1), (2.45, 21, 0), (0.75, 21, 0)): frond(a + sway * 0.04, n, t)
+    for x, y in ((-3, 3), (0, 4), (3, 3)): s.ball(tx + x, ty + y, 2, 2, "terra", -1)
     return s
-OUT["palm_0"], OUT["palm_1"] = palm(0), palm(1)
+add("palm_0", palm(0)); add("palm_1", palm(1))
 
-gr = Sprite(24, 22)
-gr.rect(2, 8, 20, 14, "g"); gr.rect(15, 8, 7, 14, "G"); gr.rect(2, 20, 20, 2, "s")
-for i, w in enumerate((18, 14, 10, 6)): gr.rect(12 - w // 2, 7 - i * 2 + 1, w, 2, "r" if i % 2 == 0 else "R")
-gr.rect(10, 13, 5, 9, "S"); gr.rect(10, 13, 5, 1, "k"); gr.rect(11, 0, 2, 2, "k")
-OUT["granary"] = gr
-OUT["sack"] = from_rows([".kkk..", "yyyyyy", "yyyYyy", "yyyyYy", "yYyyyy", ".YYYY."])
-
-OUT["rat_0"] = from_rows(["......SS..", "....SSSSS.", "oo.SSSSSwS", "..oSSSSSSo", "....k..k.."])
-OUT["rat_1"] = from_rows(["......SS..", "....SSSSS.", "..oSSSSSwS", "oo.SSSSSSo", ".....k..k."])
-
-c = Sprite(28, 11)
-c.rect(3, 5, 22, 6, "g"); c.rect(8, 2, 9, 4, "g"); c.rect(15, 3, 8, 3, "g"); c.rect(4, 4, 6, 1, "g")
-c.rect(9, 2, 6, 1, "w"); c.rect(5, 5, 4, 1, "w"); c.rect(3, 10, 22, 1, "G")
-OUT["cloud_a"] = c
-c2 = Sprite(20, 8); c2.rect(2, 4, 16, 4, "g"); c2.rect(6, 1, 7, 4, "g"); c2.rect(7, 1, 4, 1, "w"); c2.rect(2, 7, 16, 1, "G")
-OUT["cloud_b"] = c2
-
-def sun(frame):
-    """A disc with a bright side and a shaded rim, and rays that pulse: long up and across, then long on the slant."""
-    s = Sprite(20, 20)
-    for y in range(20):
-        for x in range(20):
-            dx, dy = x - 9.5, y - 9.5; d = dx * dx + dy * dy
-            if d <= 38: s.put(x, y, "y" if (dx + 2) ** 2 + (dy + 2) ** 2 <= 9 else "r" if d > 24 and dx + dy > 2 else "o")
-    n = 3 if frame == 0 else 2
-    s.rect(9, 3 - n, 2, n, "o"); s.rect(9, 17, 2, n, "o"); s.rect(3 - n, 9, n, 2, "o"); s.rect(17, 9, n, 2, "o")
-    for k in range(1 if frame == 0 else 3):
-        for x, y in ((4 - k, 4 - k), (15 + k, 4 - k), (4 - k, 15 + k), (15 + k, 15 + k)): s.put(x, y, "o")
+def wheat(stage, sway, dry=False):
+    """Five stalks to a tile, so a sown field reads as a crop."""
+    s = Art(18, 26); leaf = "ochre" if dry else "leaf"
+    for i, (x, tall) in enumerate(((2, 17), (5, 21), (8, 18), (12, 22), (15, 17))):
+        n = tall if stage == 2 else round(tall * (0.62 if stage == 1 else 0.24)); dx = sway if stage else 0
+        for j in range(n):
+            u = j / max(n, 1); s.put(x + (dx if u > 0.55 else 0), 25 - j, "bark" if dry else "gold" if stage == 2 and u > 0.45 else leaf, -1 if j < 3 else 0)
+        for j in range(3, n - 2, 5): s.put(x + (1 if j % 2 else -1), 25 - j, leaf, 1); s.put(x + (2 if j % 2 else -2), 24 - j, leaf, 0)
+        if stage == 0: s.put(x - 1, 25 - n, leaf, 1); s.put(x + 1, 25 - n, leaf, 0)
+        if stage == 2:
+            for j in range(7):
+                s.put(x + dx, 25 - n - j + 5, "gold", 1 if j > 3 else 0); s.put(x + dx + (1 if j % 2 else -1), 25 - n - j + 5, "gold" if i % 2 else "ochre", 1 if j % 2 == 0 else 0)
+        if dry: s.put(x + dx + 1, 26 - n, "ochre", -1); s.put(x + dx + 2, 27 - n, "ochre", -1)
     return s
-OUT["sun_0"], OUT["sun_1"] = sun(0), sun(1)
-
-OUT["bird_0"] = from_rows(["k.....k", ".k...k.", "..kkk.."])
-OUT["bird_1"] = from_rows(["..kkk..", ".k...k.", "k.....k"])
-
-def camel(frame):
-    """One hump, a long neck, a red saddle blanket. The far legs are darker and step opposite the near ones."""
-    s = Sprite(24, 18)
-    for x in ((8, 12) if frame == 0 else (4, 13)): s.rect(x, 12, 2, 5, "m"); s.rect(x, 17, 2, 1, "S")
-    s.rows(["...................t.t..", "..................ttttt.", "..................ttkttt", "..................tttttt",
-            "........tttt......ttt...", ".......tttttt....ttt....", "......tttttttt..tttt....", "....tttttttttttttttt....",
-            "...ttttttttttttttttt....", "..t.tttttttttttttt......", "..t.tttttttttttttt......", "..m.tttttttttttttt......"])
-    s.rect(8, 5, 4, 4, "r"); s.rect(8, 9, 4, 1, "y")
-    for x in ((5, 15) if frame == 0 else (7, 16)): s.rect(x, 12, 2, 5, "t"); s.rect(x, 17, 2, 1, "S")
+for st in range(3):
+    for sw in range(2): add(f"wheat_{st}_{sw}", wheat(st, sw), True)
+for sw in range(2): add(f"wheat_dry_{sw}", wheat(1, sw, True), True)
+def reeds(sway):
+    s = Art(20, 20)
+    for i, (x, n) in enumerate(((2, 10), (5, 15), (8, 12), (11, 17), (14, 11), (17, 14))):
+        for j in range(n): s.put(x + (sway if j > n * 0.6 else 0), 19 - j, "leaf" if i % 2 else "pine", 1 if j > n * 0.7 else 0)
+        if i % 2: s.box(x + sway, 19 - n, 2, 4, "wood")
     return s
-OUT["camel_0"], OUT["camel_1"] = camel(0), camel(1)
+add("reeds_0", reeds(0), True); add("reeds_1", reeds(1), True)
+def bush():
+    s = Art(20, 13)
+    for x, y, r in ((5, 8, 4.4), (14, 8, 4.6), (10, 6, 5.4)): s.ball(x, y, r, r * 0.9, "leaf", -1 if x == 14 else 0)
+    s.dots([(6, 6), (11, 4), (14, 8), (9, 9)], "rose", 1); return s
+add("bush", bush())
+def flag(f):
+    s = Art(16, 26); s.box(1, 0, 1, 26, "wood", 1); s.box(2, 0, 1, 26, "wood", -1); s.put(1, 0, "gold")
+    for x in range(12):
+        dy = round(math.sin(x * 0.55 + f * 2.2) * 1.3); n = 9 if x < 9 else 9 - (x - 8) * 2
+        for y in range(n): s.put(3 + x, 2 + dy + y + (9 - n) // 2, "terra", 1 if math.cos(x * 0.55 + f * 2.2) > 0.4 else 0 if math.cos(x * 0.55 + f * 2.2) > -0.4 else -1)
+    s.ball(8, 6.5 + round(math.sin(2.75 + f * 2.2)), 1.8, 1.8, "gold"); return s
+add("flag_0", flag(0)); add("flag_1", flag(1))
 
-p = Sprite(32, 14)  # the sickness: a low cloud of round puffs, dark underneath, with spores in it
-for y in range(14):
-    for x in range(32):
-        if any((x - cx) ** 2 + (y - cy) ** 2 <= r * r + 1 for cx, cy, r in ((3, 10, 2), (8, 8, 4), (15, 6, 5), (22, 7, 5), (28, 9, 3))) and y < 13:
-            p.put(x, y, "Z" if y >= 11 else "z")
-for x, y in ((7, 7), (14, 4), (17, 8), (23, 6), (27, 9), (11, 10)): p.put(x, y, "Z")
-for x in (6, 13, 20, 26): p.put(x, 13, "Z")
-OUT["plague"] = p
-OUT["spark"] = from_rows([".y.", "yyy", ".y."])
-
-def ox(frame):
-    """Heavy shoulders, a low head, horns like a lyre."""
-    s = Sprite(18, 12)
-    for x in ((6, 9) if frame == 0 else (2, 11)): s.rect(x, 8, 2, 3, "H"); s.rect(x, 11, 2, 1, "k")
-    s.rows([".............w...w", "........mmmm..w.w.", "..mmmmmmmmmmm.mmm.", ".mmmmmmmmmmmmmmmmm", "H.mmmmmmmmmmmmmkmm", "H.mmmmmmmmmmmmmmm1", "H.mmmmmmmmmmm.mm11", "..mmmmmmmmmmm....."])
-    for x in ((3, 11) if frame == 0 else (5, 9)): s.rect(x, 8, 2, 3, "m"); s.rect(x, 11, 2, 1, "k")
+# ---- animals. Far legs are darker and step against the near ones.
+def legs(s, xs, y, n, m, foot, f, swing=2, r=1.2):
+    for i, x in enumerate(xs):
+        far = i % 2; d = swing * (1 if (i // 2 + far + f) % 2 else -1)
+        s.limb(x, y, x + d, y + n - 1, r, m, -2 if far else 0); s.box(x + d - 1, y + n, 3, 1, foot, -1 if far else 0)
+def camel(f):
+    s = Art(52, 40)
+    legs(s, (15, 18, 30, 33), 26, 11, "camel", "ink", f, 2.4, 1.5)
+    s.limb(9, 20, 7, 28, 0.8, "camel", -1); s.box(6, 28, 2, 3, "wood")
+    s.ball(22, 21, 14, 7.5, "camel"); s.ball(21, 13, 6.5, 6, "camel")
+    s.limb(34, 21, 40, 17, 3.2, "camel"); s.limb(40, 17, 41, 9, 2.4, "camel"); s.ball(43, 7, 4.2, 3, "camel"); s.ball(47, 8.4, 2.6, 2, "camel"); s.box(40, 3, 2, 2, "camel", -1)
+    s.box(44, 6, 2, 1, "ink", -1); s.box(47, 9, 3, 1, "wood", -1); s.dots([(46, 4), (46, 5), (45, 4)], "camel", 1)
+    s.lathe(9, 24, lambda y: (16, 27), "terra"); s.box(16, 21, 12, 2, "gold"); s.box(16, 11, 12, 1, "blue")   # saddle blanket
+    for x in range(16, 28, 2): s.put(x, 24, "gold")
+    s.ball(16, 19, 3.6, 4.4, "ochre", 1); s.box(39, 11, 5, 1, "terra")
     return s
-OUT["ox_0"], OUT["ox_1"] = ox(0), ox(1)
+def ox(f):
+    s = Art(42, 28)
+    legs(s, (9, 12, 25, 28), 18, 8, "ox", "ink", f, 1.6, 1.8)
+    s.limb(3, 9, 2, 17, 0.7, "ox", -1); s.box(1, 17, 2, 3, "ink")
+    s.ball(16, 13, 13, 7, "ox"); s.ball(25, 11, 8, 7.6, "ox"); s.ball(33, 12, 5, 4.6, "ox"); s.ball(37, 14, 3, 2.8, "s1", -1)
+    s.box(38, 13, 1, 1, "ink"); s.box(34, 10, 2, 2, "ink", -1); s.ball(29.5, 9, 2, 1.2, "ox", -1)
+    for x0, x1, x2 in ((31, 29, 31), (35, 38, 37)): s.limb(x0, 7, x1, 4, 0.8, "white"); s.limb(x1, 4, x2, 1, 0.8, "white")
+    s.ball(11, 11, 4, 3, "white", -1, keep=lambda x, y: y > 8); s.box(27, 3, 3, 14, "wood", 1)                 # patch and yoke
+    return s
+def sheep(f):
+    s = Art(30, 21); legs(s, (9, 11, 18, 20), 13, 6, "slate", "ink", f, 0.8, 0.9)
+    for x, y, r in ((8, 9, 5), (19, 9, 5), (13.5, 6.5, 5.4), (13, 11, 5.6), (6, 7, 3.4)): s.ball(x, y, r, r * 0.88, "white", 0 if y < 11 else -1)
+    s.dots([(9, 6), (10, 6), (14, 9), (15, 9), (18, 6), (12, 12), (7, 10)], "steel")
+    hy = 7 if f == 0 else 13
+    s.ball(24, hy, 3.6, 3.2, "slate"); s.ball(20.8, hy - 1, 2, 1.2, "slate", -1); s.put(25, hy - 1, "white", 1); s.ball(22, hy - 3, 2.6, 1.8, "white"); return s
+def cat(f):
+    s = Art(28, 21); legs(s, (8, 10, 17, 19), 12, 7, "ginger", "white", f, 1.4, 1)
+    s.limb(5, 11, 2, 7 - f, 1, "ginger"); s.limb(2, 7 - f, 3 + f, 2, 1, "ginger", -1)
+    s.ball(12, 11, 8, 4, "ginger"); s.ball(21, 7, 4.4, 3.8, "ginger")
+    for x in (18, 23): s.dots([(x, 2), (x, 3), (x + 1, 3), (x + 1, 2)], "ginger", -1)
+    for x in (8, 11, 14): s.box(x, 7, 1, 3, "terra")
+    s.dots([(21, 6), (24, 6)], "ink", -1); s.box(22, 9, 3, 1, "white"); s.put(23, 8, "rose"); return s
+def rat(f):
+    s = Art(24, 12); s.ball(12, 6, 6.6, 3.8, "slate"); s.ball(18, 7, 3.6, 2.8, "slate"); s.ball(16.4, 3.6, 1.8, 1.8, "rose"); s.put(19, 6, "ink", -2); s.put(22, 8, "rose")
+    s.limb(6, 7, 1, 5 + f * 3, 0.6, "rose", -1)
+    for x in (8 + f, 11 - f, 15 + f): s.box(x, 10, 2, 1, "rose", -1)
+    return s
+for f in (0, 1):
+    add(f"camel_{f}", camel(f)); add(f"ox_{f}", ox(f)); add(f"sheep_{f}", sheep(f)); add(f"cat_{f}", cat(f)); add(f"rat_{f}", rat(f))
+def fish():
+    s = Art(17, 9); s.ball(10, 4, 5.4, 3, "blue", 1); s.ball(10, 6, 4, 1.4, "sky", 1)
+    for i in range(4): s.box(1 + i, 1 + i, 1, 7 - i * 2, "blue")
+    s.put(13, 3, "ink", -1); return s
+add("fish", fish())
+def bird(f):
+    s = Art(18, 10); s.ball(9, 5, 3.6, 1.6, "ink", 1); s.put(13, 5, "gold")
+    for i in range(7):
+        y = 4 - round(i * 0.55) if f == 0 else 5 + round(i * 0.45)
+        s.put(8 - i, y, "ink"); s.put(10 + i, y, "ink"); s.put(8 - i, y + 1, "slate"); s.put(10 + i, y + 1, "slate")
+    return s
+add("bird_0", bird(0), True); add("bird_1", bird(1), True)
+def boat():      # bundled reeds, both ends curling up
+    s = Art(56, 36)
+    s.box(27, 2, 2, 24, "wood"); s.box(27, 2, 1, 24, "wood", 1)
+    for y in range(4, 20):
+        w = 15 + 3 * math.sin((y - 4) / 16 * math.pi)
+        for x in range(round(w)): s.put(30 + x, y, "terra" if y in (9, 10, 14, 15) else "white", 1 if x < 3 else 0 if x < w * 0.7 else -1)
+    s.box(29, 3, 17, 1, "wood")
+    for x in range(4, 53):
+        u = (x - 28) / 24; top = 24 - max(0, abs(u) - 0.45) ** 2 * 46; low = 34 - abs(u) ** 3 * 12
+        for y in range(round(top), round(low)): s.put(x, y, "wood" if x % 7 == 0 else "ochre", (1 if y < top + 1 else 0 if y < low - 4 else -1))
+    s.ball(17, 15, 3, 3, "s4"); s.lathe(18, 25, lambda y: (14, 20), "blue"); s.box(14, 12, 7, 2, "white"); s.limb(18, 20, 11, 22, 1, "s4"); s.limb(12, 14, 7, 32, 0.7, "wood", 1)
+    s.ball(42, 22, 3, 3.4, "terra"); s.ball(48, 23, 2.6, 3, "terra", -1)
+    return s
+add("boat", boat())
 
-bt = Sprite(22, 12)
-bt.rect(2, 9, 18, 2, "m"); bt.rect(4, 11, 14, 1, "S"); bt.put(1, 8, "m"); bt.put(20, 8, "m"); bt.put(0, 7, "m"); bt.put(21, 7, "m")
-bt.rect(10, 0, 1, 9, "S"); bt.rect(11, 1, 6, 5, "w"); bt.rect(11, 3, 6, 1, "r"); bt.rect(5, 6, 2, 3, "b"); bt.rect(5, 5, 2, 1, "t")
-OUT["boat"] = bt
-
-OUT["flame_0"] = from_rows(["..o..", ".oy..", ".oyo.", "oyyo.", ".oo..", "..S..", "..S.."])
-OUT["flame_1"] = from_rows(["...o.", "..yo.", ".oyo.", ".oyyo", "..oo.", "..S..", "..S.."])
+# ---- weather, spirits and small things
+def puffs(w, h, balls, m, a=255, base=None):
+    s = Art(w, h)
+    for x, y, r in balls: s.ball(x, y, r, r * 0.86, m, 0, a, keep=(lambda q, y2: y2 < base) if base else None)
+    return s
+add("cloud_a", puffs(66, 26, ((10, 18, 8), (54, 18, 9), (22, 13, 11), (43, 14, 11), (33, 11, 11), (32, 19, 12)), "sky", 215, 23), True)
+add("cloud_b", puffs(46, 19, ((8, 13, 6), (37, 13, 7), (17, 9, 8), (28, 10, 8), (23, 13, 8)), "sky", 200, 16), True)
+def sun(f):
+    s = Art(44, 44); c = 21.5
+    for y in range(44):
+        for x in range(44):
+            dx, dy = x - c, y - c; d = math.hypot(dx, dy); a = math.atan2(dy, dx) * 6 / math.pi + (0.5 if f else 0)
+            if d <= 13: s.put(x, y, "gold" if d < 8 else "ember", 2 if math.hypot(dx + 3, dy + 3) < 4 else 1 if d < 10.5 else 0)
+            elif 15 < d < 20.5 and abs((a % 1) - 0.5) < (20.5 - d) / 16: s.put(x, y, "ember", 1)
+    return s
+add("sun_0", sun(0), True); add("sun_1", sun(1), True)
+def plague():
+    s = Art(76, 36)
+    for x, y, r in ((8, 25, 7), (68, 24, 7), (20, 19, 11), (56, 19, 11), (32, 14, 12), (45, 14, 12), (38, 22, 13)): s.ball(x, y, r, r * 0.85, "moss", 0, 225)
+    for x in (31, 43): s.ball(x, 17, 3.4, 4, "pine", -2)                    # a face, if you look
+    s.box(37, 22, 2, 2, "pine", -2)
+    for x in range(31, 46, 3): s.box(x, 27, 2, 3, "pine", -2)
+    for x, y in ((12, 30), (24, 33), (52, 33), (63, 31), (17, 8), (59, 7)): s.ball(x, y, 1.4, 1.4, "moss", -1)
+    return s
+add("plague", plague(), True)
+def ghost():
+    s = Art(20, 28); s.ball(9.5, 9, 7.5, 8, "sky", 1, 190)
+    for y in range(9, 27):
+        w = 7.5 - max(0, y - 19) * 0.6; o = math.sin(y * 0.5) * max(0, y - 14) * 0.14
+        for x in range(round(9.5 - w + o), round(9.5 + w + o) + 1): s.put(x, y, "sky", 1 if x < 7 else 0, max(40, 190 - max(0, y - 14) * 13))
+    for x in (6, 11): s.box(x, 8, 2, 3, "ink")
+    s.box(8, 13, 3, 2, "slate"); return s
+add("ghost", ghost(), True)
+def tombstone():
+    s = Art(16, 20); s.lathe(1, 18, lambda y: (2 + max(0, 5 - y), 13 - max(0, 5 - y)), "steel"); s.box(1, 17, 14, 2, "stone", -1)
+    for y, w in ((6, 6), (9, 7), (12, 4)): s.box(5, y, w, 1, "slate")
+    s.dots([(2, 16), (3, 15), (4, 16), (12, 16), (13, 15)], "leaf"); return s
+add("tombstone", tombstone())
+def skull():
+    s = Art(16, 16); s.ball(7.5, 6.5, 7, 6.4, "white"); s.box(4, 11, 8, 4, "white", -1)
+    for x in (3, 9): s.box(x, 6, 4, 4, "ink")
+    s.box(7, 10, 2, 2, "ink"); s.box(6, 13, 1, 2, "ink"); s.box(9, 13, 1, 2, "ink"); return s
+add("skull", skull(), True)
+def grain():
+    s = Art(7, 7); s.ball(3, 3, 3, 3, "gold"); s.box(3, 1, 1, 5, "ochre"); return s
+add("grain", grain())
+def flame(f):
+    s = Art(12, 20); d = -1 if f else 1
+    for y in range(12):
+        w = 4.4 * math.sin(min(1, (y + 1) / 9) * 2.2) * 0.95; o = d * (11 - y) * 0.16
+        for x in range(round(5.5 - w + o), round(5.5 + w + o) + 1): s.put(x, y, "ember")
+        if y > 4:
+            for x in range(round(5.5 - w * 0.5 + o), round(5.5 + w * 0.5 + o) + 1): s.put(x, y, "glow", 1 if y > 8 else 0)
+    s.lathe(12, 14, lambda y: (2, 9), "gold"); s.box(5, 14, 2, 6, "wood"); return s
+add("flame_0", flame(0), True); add("flame_1", flame(1), True)
+def scuffle(f):
+    s = Art(34, 24)
+    for x, y, r in (((8, 13, 6), (25, 12, 6), (16, 9, 7), (17, 15, 7)) if f == 0 else ((9, 11, 6), (24, 14, 6), (17, 8, 6), (15, 15, 7))): s.ball(x, y, r, r * 0.85, "steel", 1)
+    for x, y, m in (((3, 5, "s2"), (30, 6, "s4"), (28, 19, "wood"), (4, 19, "terra")) if f == 0 else ((30, 18, "s2"), (4, 17, "s4"), (6, 4, "wood"), (27, 4, "blue"))): s.ball(x, y, 2.4, 2.2, m)
+    for x, y in (((12, 2), (22, 3), (31, 13)) if f == 0 else ((15, 1), (32, 9), (1, 11))): s.dots([(x, y), (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)], "gold", 1)
+    return s
+add("scuffle_0", scuffle(0)); add("scuffle_1", scuffle(1))
 
 def icon():
     """The app icon as a 64x64 grid: night sky, golden sun, the ziggurat, wheat. One source for every size."""
@@ -336,19 +545,15 @@ if __name__ == "__main__":
     # The web game gets one sheet and a map of where each sprite sits: one request, all or nothing.
     x = y = rowh = 0; where = {}
     for name, im in images.items():
-        if x + im.width > 256: x, y, rowh = 0, y + rowh + 1, 0
+        if x + im.width > 512: x, y, rowh = 0, y + rowh + 1, 0
         where[name] = [x, y, im.width, im.height]; x += im.width + 1; rowh = max(rowh, im.height)
-    atlas = Image.new("RGBA", (256, y + rowh), (0, 0, 0, 0))
+    atlas = Image.new("RGBA", (512, y + rowh), (0, 0, 0, 0))
     for name, im in images.items(): atlas.paste(im, tuple(where[name][:2]))
     atlas.save(os.path.join(ROOT, "web/play/sprites.png"))
     for d in ("app/App", "web/play"): shutil.copy(os.path.join(ROOT, "art/story.json"), os.path.join(ROOT, d, "story.json"))
     with open(os.path.join(ROOT, "web/play/sprites.json"), "w") as f: json.dump(where, f)
-    sheet = Image.new("RGBA", (760, 2000), (246, 246, 244, 255)); x = y = 4; rowh = 0  # contact sheet for eyeballing
-    for name, sp in OUT.items():
-        im = sp.image(name in SOFT)
-        if x + im.width * 3 > 756: x, y, rowh = 4, y + rowh + 6, 0
-        sheet.alpha_composite(im.resize((im.width * 3, im.height * 3), Image.NEAREST), (x, y))
-        x += im.width * 3 + 6; rowh = max(rowh, im.height * 3)
-    sheet.crop((0, 0, 760, y + rowh + 4)).save(os.path.join(ROOT, "art/sheet.png"))
+    big = atlas.resize((atlas.width * 2, atlas.height * 2), Image.NEAREST)  # contact sheet for eyeballing
+    sheet = Image.new("RGBA", big.size, (246, 246, 244, 255)); sheet.alpha_composite(big)
+    sheet.save(os.path.join(ROOT, "art/sheet.png"))
     write_icon()
     print(len(OUT), "sprites, icon written")

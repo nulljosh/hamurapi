@@ -19,19 +19,19 @@ const YEARS = [
   'Ten years. History gives you an A+.',
 ];
 
-let atlas = {};
+let atlas = {}, sheet = [512, 0];
 const spr = (name, px) => {
   const s = el('span', 'spr'), f = atlas[name];
   if (!f) return s;
-  const [x, y, w, h] = f, k = Math.max(1, px / Math.max(w, h));
-  s.style.cssText = `width:${w * k}px;height:${h * k}px;background-size:${256 * k}px ${150 * k}px;background-position:-${x * k}px -${y * k}px`;
+  const [x, y, w, h] = f, k = px / Math.max(w, h);
+  s.style.cssText = `width:${w * k}px;height:${h * k}px;background-size:${sheet[0] * k}px ${sheet[1] * k}px;background-position:-${x * k}px -${y * k}px`;
   return s;
 };
 
 const hero = document.querySelector('.hero'), sky = document.getElementById('hsky');
 const layers = [];
 
-fetch('play/sprites.json').then((r) => r.json()).then((a) => { atlas = a; if (sky) tiles(); }).catch(() => {});
+fetch('play/sprites.json').then((r) => r.json()).then((a) => { atlas = a; sheet[1] = Math.max(...Object.values(a).map(([, y, , h]) => y + h)); if (sky) tiles(); }).catch(() => {});
 if (!still) report();
 
 // One line of the report per year. Paused while the page is hidden or scrolled away.

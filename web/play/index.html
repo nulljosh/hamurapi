@@ -44,6 +44,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .primary:disabled{background:#a9adb5;cursor:default}
 .quiet{flex:1;padding:11px 6px;border-radius:14px;background:var(--raised);font-weight:600;font-size:14px}
 .quiet:disabled{opacity:.45;cursor:default}
+.works{margin-bottom:12px}.works button{padding:6px 4px;font-size:13px;line-height:1.3;border:1.5px solid transparent}.works b,.works span{display:block}.works span{font-weight:500;font-size:11px}.works .built{opacity:1;border-color:var(--accent)}
 .row{display:flex;gap:8px}.col{display:flex;flex-direction:column;gap:10px}
 .small{font-size:12px;color:var(--muted)}.center{text-align:center}.bad{color:var(--accent)}
 h2{margin:0;font-size:22px}h3{margin:0;font-size:16px}p{margin:0}
@@ -117,7 +118,7 @@ const Snd = {
 
 const G = {
   city: newCity(), orders: { buy: 0, feed: 0, plant: 0 }, phase: "title", mode: "story", report: null, reportStart: 0, frozenAge: null,
-  lastPlanted: 0, log: [], card: null, note: "", demo: false, demoRun: 0, rng: new SplitMix(0), storyRng: new SplitMix(0), seen: [], playing: "normal",
+  lastPlanted: 0, log: [], card: null, note: "", fresh: [], demo: false, demoRun: 0, rng: new SplitMix(0), storyRng: new SplitMix(0), seen: [], playing: "normal",
   best: store.get("best", ""), reigns: store.get("reigns", 0), dailyDay: store.get("dailyDay", 0), dailyGrade: store.get("dailyGrade", ""),
   difficulty: store.get("difficulty", "normal"),
 };
@@ -129,11 +130,12 @@ const randomSeed = () => { const a = new BigUint64Array(1); crypto.getRandomValu
 function snapshot() {
   const c = G.city;
   const s = { year: Math.min(c.year, YEARS), people: c.people, acres: c.acres, grain: c.grain, planted: 0, starved: c.starvedTotal };
-  if (G.phase === "title") return { year: 1, people: 100, acres: 1000, grain: 2800, planted: 800, starved: 0 };
+  if (G.phase === "title") return { works: [], year: 1, people: 100, acres: 1000, grain: 2800, planted: 800, starved: 0 };
   if (G.phase === "card") { s.omen = G.card?.omen?.id; s.cats = c.guarded; s.yearStart = G.yearStart; }
   if (G.phase === "orders") { s.acres = c.acres + G.orders.buy; s.planted = G.orders.plant; s.cats = c.guarded; s.yearStart = G.yearStart; }
   if (G.phase === "report") { s.year = c.year; s.planted = G.lastPlanted; s.cats = G.lastGuarded; s.report = G.report; s.reportStart = G.reportStart; s.frozenAge = G.frozenAge; }
   if (G.phase === "over") { s.planted = Math.min(c.acres, c.people * TEND); s.grade = grade(c); }
+  s.works = c.works || [];
   return s;
 }
 
@@ -172,7 +174,16 @@ function choose(i) {
   Snd.play("tap");
   toOrders();
 }
-function toOrders() { G.card = null; save(false); G.orders = sensible(G.city); G.phase = "orders"; render(); }
+function toOrders() { G.card = null; G.fresh = []; save(false); G.orders = sensible(G.city); G.phase = "orders"; render(); }
+// A great work can be taken back until the year ends. The sliders stay where they were, as far as the grain allows.
+function toggleWork(id) {
+  const w = STORY.works.find(w => w.id === id), c = G.city;
+  if (G.phase !== "orders" || G.mode !== "story" || G.demo || !w) return;
+  if (G.fresh.includes(id)) { unbuild(w, c); G.fresh = G.fresh.filter(x => x !== id); }
+  else if (build(w, c)) G.fresh.push(id);
+  else return;
+  save(false); clamp(); refreshOrders(); renderHud(); Snd.play("tap");
+}
 // Keeps each order inside what the earlier ones leave possible.
 function clamp() {
   const c = G.city, o = G.orders;
@@ -323,6 +334,15 @@ function refreshOrders() {
   set("buy", -c.acres, maxBuy(c), o.buy, o.buy >= 0 ? `Buy ${fmt(o.buy)}` : `Sell ${fmt(-o.buy)}`, `${o.buy >= 0 ? "costs" : "pays"} ${fmt(Math.abs(o.buy) * c.price)} bushels, ${c.price} an acre`);
   set("feed", 0, maxFeed(c, o), o.feed, fmt(o.feed), `feeds ${fmt(fed)} of ${fmt(c.people)} people`);
   set("plant", 0, maxPlant(c, o), o.plant, fmt(o.plant), `acres, uses ${fmt(o.plant)} bushels of seed`);
+  for (const w of STORY.works) {
+    const el = $(`[data-act=build-${w.id}]`);
+    if (!el) continue;
+    const built = !!c.works?.includes(w.id), undo = G.fresh.includes(w.id);
+    el.classList.toggle("built", built);
+    el.disabled = !undo && !canBuild(w, c);
+    el.querySelector(".small").textContent = undo ? "Tap to undo" : built ? "Built" : `${fmt(w.cost)} bushels`;
+    el.setAttribute("aria-pressed", built);
+  }
   const err = error();
   $("#left").textContent = fmt(left);
   $("#word").textContent = err || (c.people - fed > 0 ? `${fmt(c.people - fed)} will go hungry.${o.buy >= 0 && c.grain - o.buy * c.price < c.people * FOOD ? " Sell land to buy food." : ""}` : "Everyone eats");
@@ -352,7 +372,8 @@ function render() {
           : '<button class="primary" data-act="choose-0">Continue</button>'}</div>`;
   } else if (G.phase === "orders") {
     const word = G.note || hint();
-    panel.innerHTML = `${word ? `<p class="note">${esc(word)}</p>` : ""}<div class="orders">
+    const works = G.mode !== "story" || G.demo ? "" : `<div class="row works">${STORY.works.map(w => `<button class="quiet" data-act="build-${w.id}"><b>${esc(w.name)}</b><span>${esc(w.text)}</span><span class="small"></span></button>`).join("")}</div>`;
+    panel.innerHTML = `${word ? `<p class="note">${esc(word)}</p>` : ""}${works}<div class="orders">
       ${orderHtml("buy", "Land")}${orderHtml("feed", "Feed", "Everyone")}${orderHtml("plant", "Plant", "All I can")}
       <div class="sum"><div class="left"><span class="small">Grain left</span><b id="left"></b></div><span id="word" class="small"></span>
         <button class="primary" id="go" data-act="submit">End the year</button></div></div>`;
@@ -364,6 +385,7 @@ function render() {
       ${line(r.rats > 0 ? `Rats ate ${fmt(r.rats)} bushels.` : "No rats this year.", r.rats > 0)}
       ${line(r.starved > 0 ? `${fmt(r.starved)} ${r.starved === 1 ? "person" : "people"} starved.` : "Nobody starved.", r.starved > 0)}
       ${r.born > 0 ? line(`${fmt(r.born)} new ${r.born === 1 ? "person" : "people"} moved in.`) : ""}
+      ${c.works?.includes("market") ? line(`The market brought in ${fmt(TRADE)} bushels.`) : ""}
       ${r.plague ? line("A sickness killed half your people.", true) : ""}
       ${c.over ? line(c.over, c.impeached) : ""}</div>
       <button class="primary" data-act="next" ${G.demo ? "disabled" : ""}>${c.over ? "See your grade" : "Next year"}</button></div>`;
@@ -403,6 +425,7 @@ function openSettings() {
     <p><b>Feed.</b> Each person eats 20 bushels a year. If too many people starve in one year, you are thrown out.</p>
     <p><b>Plant.</b> Each acre needs 1 bushel of seed. One person can farm 10 acres. You get back 1 to 5 bushels an acre. It is luck.</p>
     <p>Then rats, sickness and the harvest decide how the year went. After 10 years you get a grade. For an A+, let almost nobody starve and keep 10 acres for each person.</p>
+    <p><b>Great works.</b> In a story game you can spend grain once on a stone granary, a canal or a market. Each one lasts your whole reign.</p>
     <p><b>3 ways to play.</b> A new game has a story with choices. Classic is the 1968 game with nothing added. Today's game gives everyone the same luck for one day.</p>
     <hr><h3>Credits</h3>
     <p>This game began as The Sumer Game by Mabel Addis and William McKay in 1964. Doug Dyment wrote Hamurabi in 1968. David Ahl put it in his book 101 BASIC Computer Games in 1973, and it spread everywhere. This version is new: new code, new art, new music and a new story. Nothing is copied from the old ones.</p>
@@ -426,6 +449,7 @@ document.addEventListener("click", e => {
   else if (verb === "demo") startDemo();
   else if (verb === "choose") choose(+arg);
   else if (verb === "submit") submit();
+  else if (verb === "build") toggleWork(arg);
   else if (verb === "next") next();
   else if (verb === "again") begin(G.mode === "daily" ? "story" : G.mode);
   else if (verb === "menu") { $("#settings").close(); quitToMenu(); }
@@ -451,7 +475,7 @@ document.addEventListener("fullscreenchange", renderHud);
 
 // ---- go
 function frame(now) {
-  paintScene($("#scene"), snapshot(), now, innerWidth < 700 ? 340 : 200, REDUCE);
+  paintScene($("#scene"), snapshot(), now, innerWidth < 700 ? 390 : 250, REDUCE);
   requestAnimationFrame(frame);
 }
 if ("serviceWorker" in navigator && !params.has("shot") && !params.has("backdrop")) navigator.serviceWorker.register("sw.js").catch(() => {});  // offline play, and installable

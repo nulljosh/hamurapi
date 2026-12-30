@@ -7,7 +7,7 @@ struct RootView: View {
     var body: some View {
         GeometryReader { geo in
             let compact = geo.size.width < 700
-            let reserve = (compact ? 340 : 200) + geo.safeAreaInsets.bottom
+            let reserve = (compact ? 390 : 250) + geo.safeAreaInsets.bottom
             ZStack(alignment: .bottom) {
                 GameScene(snap: game.snapshot, reserve: reserve).ignoresSafeArea()
                 VStack(spacing: 0) {
@@ -226,6 +226,7 @@ struct OrdersPanel: View {
                     .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12))
             }
+            if game.mode == .story && !game.demo { works }
             if compact {
                 VStack(spacing: 8) { land; feed; plant; summary }
             } else {
@@ -234,6 +235,29 @@ struct OrdersPanel: View {
         }
         .padding(compact ? 14 : 18).glass(28)
         .disabled(game.demo)
+    }
+
+    /// The great works: paid for once, then they stand in the city for the rest of the reign.
+    private var works: some View {
+        HStack(spacing: 8) {
+            ForEach(Story.shared.works) { w in
+                let built = game.city.has(w.id), can = game.canToggle(w)
+                let status = game.newWorks.contains(w.id) ? "Tap to undo" : built ? "Built" : "\(fmt(w.cost)) bushels"
+                Button { game.toggle(w) } label: {
+                    VStack(spacing: 1) {
+                        Text(w.name).font(.caption.weight(.semibold))
+                        Text(w.text).font(.caption2)
+                        Text(status).font(.caption2).foregroundStyle(Theme.muted)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity).padding(.vertical, 5).padding(.horizontal, 3)
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(built ? Theme.accent : .clear, lineWidth: 1.5))
+                    .opacity(built || can ? 1 : 0.45)
+                }
+                .buttonStyle(.plain).disabled(!can)
+                .accessibilityLabel("\(w.name), \(w.text), \(status)")
+            }
+        }
     }
 }
 
@@ -299,6 +323,7 @@ struct ReportPanel: View {
                     line(r.rats > 0 ? "Rats ate \(fmt(r.rats)) bushels." : "No rats this year.", bad: r.rats > 0)
                     line(r.starved > 0 ? "\(fmt(r.starved)) \(r.starved == 1 ? "person" : "people") starved." : "Nobody starved.", bad: r.starved > 0)
                     if r.born > 0 { line("\(fmt(r.born)) new \(r.born == 1 ? "person" : "people") moved in.") }
+                    if c.has("market") { line("The market brought in \(fmt(marketTrade)) bushels.") }
                     if r.plague { line("A sickness killed half your people.", bad: true) }
                     if !c.over.isEmpty { line(c.over, bad: c.impeached) }
                 }
@@ -404,6 +429,7 @@ struct SettingsSheet: View {
                 para("Feed", "Each person eats \(foodPerPerson) bushels a year. If too many people starve in one year, you are thrown out.")
                 para("Plant", "Each acre needs 1 bushel of seed. One person can farm \(acresPerPerson) acres. You get back 1 to 5 bushels an acre. It is luck.")
                 Text("Then rats, sickness and the harvest decide how the year went. After 10 years you get a grade. For an A+, let almost nobody starve and keep 10 acres for each person.")
+                para("Great works", "In a story game you can spend grain once on a stone granary, a canal or a market. Each one lasts your whole reign.")
                 para("3 ways to play", "A new game has a story with choices. Classic is the 1968 game with nothing added. Today's game gives everyone the same luck for one day.")
                 Divider()
                 Text("Credits").font(.headline)

@@ -13,6 +13,12 @@ struct Story: Decodable {
     }
     struct Omen: Decodable { let id: String, title: String, text: String; var needs: Needs?; let choices: [Choice] }
 
+    struct Work: Decodable, Identifiable {
+        let id: String, name: String, cost: Int, text: String
+        func canBuild(_ c: City) -> Bool { !c.has(id) && c.grain >= cost }
+    }
+
+    let works: [Work]
     let intro: Card
     let interludes: [String: Card]
     let omens: [Omen]
@@ -49,7 +55,7 @@ struct Story: Decodable {
         if let g = ch.gamble, rng.chance(g.chance) { c.acres = max(1, c.acres + (g.acres ?? 0)); said = g.then }
         if ch.peek == true {
             var look = harvest  // looking does not change what comes
-            let y = look.int(1, 5) + c.yieldBonus
+            let y = c.bushelsAnAcre(look.int(1, 5))
             said += " A \(y >= 4 ? "big" : y <= 2 ? "small" : "fair") harvest is coming: \(y) bushels an acre."
         }
         return said

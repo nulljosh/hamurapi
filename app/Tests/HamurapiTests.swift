@@ -195,6 +195,46 @@ final class HamurapiTests: XCTestCase {
         XCTAssertFalse(GameModel(defaults: d).canResume, "a finished reign leaves nothing to resume")
     }
 
+    func testGreatWorksSoftenTheYearWithoutTouchingTheDice() {
+        var c = City()
+        for w in Story.shared.works { XCTAssertTrue(w.canBuild(c), w.id); c.grain -= w.cost; c.works = (c.works ?? []) + [w.id]; XCTAssertFalse(w.canBuild(c)) }
+        for seed in UInt64(0)..<200 {
+            var a = City(), b = City(); b.works = Story.shared.works.map(\.id)
+            var r1 = SplitMix(x: seed), r2 = SplitMix(x: seed)
+            let o = Orders(buy: 0, feed: 2000, plant: 300)
+            let x = step(&a, o, &r1), y = step(&b, o, &r2)
+            XCTAssertGreaterThanOrEqual(y.yield, 2)
+            XCTAssertEqual(a.price, b.price, "building must not change the dice")
+            if x.yield >= 2 {
+                XCTAssertEqual(y.rats, x.rats / 2)
+                XCTAssertEqual(b.grain, a.grain + x.rats - y.rats + marketTrade)
+            }
+        }
+    }
+
+    func testAGreatWorkCanBeTakenBackUntilTheYearEnds() {
+        let g = GameModel(seed: 2, defaults: scratch()); g.begin(.story); g.choose(0)
+        let work = Story.shared.works[0], grain = g.city.grain
+        g.toggle(work)
+        XCTAssertEqual(g.city.grain, grain - work.cost)
+        XCTAssertEqual(g.error, "", "the sliders follow the grain")
+        g.toggle(work)
+        XCTAssertEqual(g.city.grain, grain)
+        XCTAssertFalse(g.city.has(work.id))
+        g.toggle(work); g.submit(); g.next()
+        if g.phase == .card { g.choose(1) }
+        XCTAssertFalse(g.canToggle(work), "once the year ends it is built for good")
+        XCTAssertTrue(g.city.has(work.id))
+    }
+
+    func testTheStarReaderSeesTheCanal() {
+        let peek = Story.Choice(label: "look", then: "She looks.", peek: true)
+        var c = City(); c.works = ["canal"]
+        let seed = (UInt64(0)..<200).first { s in var r = SplitMix(x: s); return r.int(1, 5) == 1 }!
+        var rng = SplitMix(x: 0)
+        XCTAssertTrue(Story.shared.apply(peek, to: &c, rng: &rng, harvest: SplitMix(x: seed)).contains("2 bushels"))
+    }
+
     /// Selling every acre used to disable both buttons on the next card, with no way out.
     func testNoCardCanTrapYou() {
         var c = City(); c.acres = 0

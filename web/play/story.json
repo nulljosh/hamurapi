@@ -13,6 +13,11 @@
    "text": "This is your last year. Make it count."
   }
  },
+ "works": [
+  {"id": "granary", "name": "Stone granary", "cost": 400, "text": "Half the rats"},
+  {"id": "canal", "name": "Canal", "cost": 1200, "text": "No 1-bushel years"},
+  {"id": "market", "name": "Market", "cost": 500, "text": "+150 grain a year"}
+ ],
  "omens": [
   {
    "id": "caravan",

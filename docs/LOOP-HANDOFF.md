@@ -14,6 +14,8 @@ The Joshua Tree version is merged (Joshua Tree 2.7.0) and playable in the OS.
 
 The sprites are redrawn in `art/build.py` (f4bda7d): real legs and faces on the camel, ox, cat, sheep and rat, two-stalk wheat so fields read as fields, and a sun with rays. The trailer is a 29-second `web/trailer.mp4`, cut by `art/trailer.mjs` from frames of the web game in headless Chrome (ae5c408), and it replaces `art/trailer.sh`. Its music has not been listened to by anyone yet. The Mac and iPhone apps still carry the old sprites until the next store build; nothing new has been submitted. Higgsfield was not used (4.25 credits; the cheapest clip costs 5). The web deploy to hamurapi.jaybulb.com was reported done at checkpoint time, not yet verified live.
 
+2026-12-30: every sprite redrawn at twice the detail in `art/build.py`, and story mode got three great works (granary, canal, market). Live on the web. The next store build and new store screenshots carry it to the apps.
+
 ## Next, in order
 
 1. 1.1.0 with Hamurapi Pro is built (`docs/MONEY.md`). Submit it in its turn, one submission a week. Set the Mac support and marketing URLs to hamurapi.jaybulb.com at the same time.

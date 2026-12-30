@@ -1,6 +1,6 @@
 # Roadmap
 
-- App Store: live (1.0.0, record 6819131590). 1.1.0 with Hamurapi Pro is built; submit in its turn, one submission a week (docs/MONEY.md)
+- App Store: live (1.0.0, record 6819131590). 1.1.0 with Hamurapi Pro is built; submit in its turn, one submission a week (docs/MONEY.md). Archive again first: the new art and great works came after build 202612182000, and the store screenshots show the old art
 - Joshua Tree: playable since Joshua Tree 2.7.0; still no sound or difficulty setting there
 - Multiplayer: two kings, one river, a few weeks out
 - Night scenes lit by the torches and windows, for the Risk of Rain mood
