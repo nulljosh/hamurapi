@@ -10,6 +10,26 @@ settings:
     MARKETING_VERSION: "1.1.0"
     CURRENT_PROJECT_VERSION: "202612182000"
 targets:
+  # The watch app, inside the iPhone app: the same rules and dice.
+  HamurapiWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: watchos
+      - path: App/Game.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nulljosh.hamurabi.watchkitapp
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Hamurapi
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.nulljosh.hamurabi
+        INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: YES
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        DEVELOPMENT_TEAM: QMM486NPYC
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
   Hamurapi:
     type: application
     supportedDestinations: [iOS, macOS]
@@ -32,6 +52,9 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"  # iPhone for 1.0; an iPad layout is on the roadmap
         ASSETCATALOG_COMPILER_APPICON_NAME: Hamurapi
         DEVELOPMENT_TEAM: QMM486NPYC
+    dependencies:
+      - target: HamurapiWatch
+        destinationFilters: [iOS]
   HamurapiTests:
     type: bundle.unit-test
     supportedDestinations: [iOS, macOS]
