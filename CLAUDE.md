@@ -5,7 +5,8 @@ Hamurapi is Hamurabi (1968) as a game you can watch. The store name Hamurabi was
 - The rules exist three times: `hamurapi.py`, `app/App/Game.swift`, `web/play/rules.js`. Change all three together. Two golden numbers prove they agree (639940 robot, 390695 story). If you change a rule, the dice order or the robot's knobs, recompute both and update every place they appear: `ruler.py --golden`, `rules.js` (GOLDEN, STORY_GOLDEN), `HamurapiTests.swift`, the CI workflow, README, WHITEPAPER
 - Never use a language's own random functions in the rules. Use the SplitMix draws (`int`, `chance`). Today's game depends on one seed meaning one game everywhere
 - `ruler.py` is the robot. `KNOBS` came from `--sweep`; rerun it if the rules change and copy the knobs to `Ruler.swift` and `rules.js`
-- The scene is drawn twice: `app/App/Scene.swift` and `web/play/scene.js`. They are meant to match line for line. Change both
+- The scene is drawn twice: `app/App/Scene.swift` and `web/play/scene.js`. They are meant to match line for line. Change both. Sprites are two pixels to one art pixel (`density` / `DENSITY`)
+- Great works (`works` in `art/story.json`) are story mode only, in `Game.swift` and `rules.js`, not Python. They must not change the dice order, and each must raise the robot's A+ rate when bought from spare grain, or it is a trap (a plague helps the grade, so protection from it is one)
 - Art is code. `python3 art/build.py` draws every sprite and the icon and copies `art/story.json` into the app and the web. `uv run --with numpy art/make_audio.py` writes the sounds. Never hand-edit files under `app/App/Sprites`, `web/play/sprites.*`, `app/Hamurapi.icon` or the two `story.json` copies
 - Every word of the story lives in `art/story.json`. Plain words, short sentences, no em dashes
 - `app/` is xcodegen (`xcodegen generate`, no checked-in xcodeproj). Staged screenshots: launch with `HAMURABI_SHOT=title|card|orders|report|plague|over`

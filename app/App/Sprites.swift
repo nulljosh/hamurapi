@@ -1,7 +1,7 @@
 import SwiftUI
 import ImageIO
 
-/// Pixel sprites drawn by art/make_sprites.py and bundled as PNGs.
+/// Pixel sprites drawn by art/build.py and bundled as PNGs.
 enum Sprites {
     private static var cache: [String: CGImage] = [:]
 
@@ -21,8 +21,9 @@ enum Sprites {
     static let names: [String] = {
         var n = ["ghost", "tombstone", "skull", "grain", "flag_0", "flag_1", "fish", "cat_0", "cat_1", "king_2", "sheep_0", "sheep_1", "scuffle_0", "scuffle_1", "house_a", "house_b", "house_c", "ziggurat",
                  "king_0", "king_1", "palm_0", "palm_1", "granary", "sack", "rat_0", "rat_1", "cloud_a", "cloud_b",
-                 "sun_0", "sun_1", "bird_0", "bird_1", "camel_0", "camel_1", "plague", "spark",
-                 "ox_0", "ox_1", "boat", "flame_0", "flame_1"]
+                 "sun_0", "sun_1", "bird_0", "bird_1", "camel_0", "camel_1", "plague",
+                 "ox_0", "ox_1", "boat", "flame_0", "flame_1",
+                 "granary_stone", "stall", "reeds_0", "reeds_1", "bush"]
         for v in looks + ["sick"] { n += (0..<4).map { "villager_\(v)_\($0)" } }
         for v in looks { n += ["cheer_\(v)_0", "cheer_\(v)_1"] }
         for st in 0..<3 { n += ["wheat_\(st)_0", "wheat_\(st)_1"] }

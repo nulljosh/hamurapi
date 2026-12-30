@@ -1,6 +1,6 @@
 // The rules of Hamurapi for the web game. Mirrors app/App/Game.swift, Ruler.swift, Story.swift and hamurapi.py.
 // `node web/play/rules.js` plays 200 reigns and checks the total against the Swift and Python ports.
-const YEARS = 10, FOOD = 20, TEND = 10;
+const YEARS = 10, FOOD = 20, TEND = 10, TRADE = 150;  // TRADE: what a market brings in each year
 const M = (1n << 64n) - 1n;
 const div = (a, b) => Math.trunc(a / b);
 
@@ -29,7 +29,7 @@ const RULES = {
 
 function newCity(rules = RULES.normal) {
   return { year: 1, people: 100, grain: rules.grain, acres: rules.acres, price: 19, starvedTotal: 0, starvedPct: 0,
-           over: "", impeached: false, guarded: false, yieldBonus: 0 };
+           over: "", impeached: false, guarded: false, yieldBonus: 0, works: [] };
 }
 
 // Refuses bad orders. Empty string means legal.
@@ -46,20 +46,23 @@ function check(c, o) {
   return "";
 }
 
+// The year's bushels an acre from the die: a canal lifts the worst roll, better seed adds on top.
+const yieldOf = (c, roll) => Math.max(roll, c.works?.includes("canal") ? 2 : 1) + c.yieldBonus;
+
 // Plays one year. Assumes check passed. The order of the dice must never change.
 function step(c, o, rng, rules = RULES.normal) {
   const r = { year: c.year, peopleBefore: c.people, yield: 0, harvest: 0, rats: 0, starved: 0, born: 0, plague: false };
   c.acres += o.buy;
   c.grain -= o.buy * c.price + o.feed + o.plant;
-  r.yield = rng.int(1, 5) + c.yieldBonus;
+  r.yield = yieldOf(c, rng.int(1, 5));
   c.yieldBonus = 0;
   r.harvest = o.plant * r.yield;
   if (rng.chance(rules.rat)) {
     const eaten = div(c.grain, [2, 4][rng.int(0, 1)]);
-    if (!c.guarded) r.rats = eaten;
+    if (!c.guarded) r.rats = c.works?.includes("granary") ? div(eaten, 2) : eaten;
   }
   c.guarded = false;
-  c.grain += r.harvest - r.rats;
+  c.grain += r.harvest - r.rats + (c.works?.includes("market") ? TRADE : 0);
   r.starved = Math.max(0, c.people - div(o.feed, FOOD));
   if (r.starved > rules.mercy * c.people) {
     c.over = `You let ${r.starved} people starve in one year. The people threw you out!`;
@@ -122,6 +125,13 @@ function omenFor(story, c, seen, rng) {
   return open.length ? open[rng.int(0, open.length - 1)] : null;
 }
 
+// A great work is paid for once, in grain, and lasts the reign.
+const canBuild = (w, c) => !c.works?.includes(w.id) && c.grain >= w.cost;
+function build(w, c) { if (!canBuild(w, c)) return false; c.grain -= w.cost; (c.works ||= []).push(w.id); return true; }
+
+// Taken back before the year ends, the grain returns.
+function unbuild(w, c) { c.grain += w.cost; c.works = c.works.filter(id => id !== w.id); }
+
 // Whether the city can pay for a choice. A choice that costs no land is never blocked by having none.
 const canAfford = (ch, c) => c.grain + (ch.grain ?? 0) >= 0 && ((ch.acres ?? 0) >= 0 || c.acres + (ch.acres ?? 0) >= 1);
 
@@ -135,7 +145,7 @@ function applyChoice(ch, c, rng, harvest) {
   let said = ch.then;
   if (ch.gamble && rng.chance(ch.gamble.chance)) { c.acres = Math.max(1, c.acres + (ch.gamble.acres ?? 0)); said = ch.gamble.then; }
   if (ch.peek) {
-    const y = harvest.copy().int(1, 5) + c.yieldBonus;
+    const y = yieldOf(c, harvest.copy().int(1, 5));
     said += ` A ${y >= 4 ? "big" : y <= 2 ? "small" : "fair"} harvest is coming: ${y} bushels an acre.`;
   }
   return said;
@@ -173,11 +183,21 @@ function storyGolden(story, n = 120) {
 
 const GOLDEN = 639940, STORY_GOLDEN = 390695;
 if (typeof module !== "undefined") {
-  module.exports = { SplitMix, RULES, newCity, check, step, grade, sensible, Ruler, omenFor, canAfford, applyChoice, golden, storyGolden };
+  module.exports = { SplitMix, RULES, newCity, check, step, grade, sensible, Ruler, omenFor, canAfford, applyChoice, canBuild, build, unbuild, golden, storyGolden };
   if (require.main === module) {
     const t0 = Date.now(), wins = Array.from({ length: 1000 }, (_, i) => grade(Ruler.reign(i))).filter(g => g === "A+").length;
     const story = storyGolden(require("./story.json"));
     console.log(`golden ${golden()} (want ${GOLDEN}), story ${story} (want ${STORY_GOLDEN}), A+ in ${wins} of 1000, ${Date.now() - t0} ms`);
+    const works = require("./story.json").works, built = newCity(), paid = works.reduce((n, w) => n + w.cost, 0);
+    if (!works.every(w => build(w, built)) || build(works[0], built) || built.grain !== 2800 - paid) throw new Error("great works are paid for once");
+    works.forEach(w => unbuild(w, built));
+    if (built.grain !== 2800 || built.works.length) throw new Error("taking a great work back returns the grain");
+    for (let seed = 0; seed < 200; seed++) {
+      const o = { buy: 0, feed: 2000, plant: 300 }, a = newCity(), b = { ...newCity(), works: works.map(w => w.id) };
+      const x = step(a, o, new SplitMix(seed)), y = step(b, o, new SplitMix(seed));
+      if ((x.yield >= 2 && y.rats !== div(x.rats, 2)) || y.yield < 2 || b.price !== a.price) throw new Error("great works, seed " + seed);
+      if (x.yield >= 2 && b.grain !== a.grain + x.rats - y.rats + TRADE) throw new Error("market, seed " + seed);
+    }
     process.exit(golden() === GOLDEN && story === STORY_GOLDEN ? 0 : 1);
   }
 }

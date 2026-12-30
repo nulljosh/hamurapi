@@ -18,6 +18,8 @@ A living city. Every number is on screen as something you can see: houses for pe
 
 A story. Between harvests, things happen: traders, a flood, a greedy king next door, a woman who reads the stars. Ten events, two choices each, all in plain words.
 
+Great works. In a story game you can spend grain on a stone granary that halves the rats, a canal that ends the worst harvests, or a market that brings in grain every year. They stand in the city once built.
+
 Three ways to play. A new game has the story and three levels: easy, normal, hard. Classic is the 1968 game with nothing added. Today's game gives everyone the same luck for one day, so you can compare grades.
 
 A robot king. It plays a whole game while you watch, and it earns an A+ in 878 of 1,000 games. Beat it.

@@ -94,6 +94,7 @@ import SwiftUI
             s.planted = lastPlanted; s.cats = lastGuarded; s.report = report; s.reportStart = reportStart; s.frozenAge = frozenAge
         case .over: s.planted = min(city.acres, city.people * acresPerPerson); s.grade = grade(city)
         }
+        if phase != .title { s.works = city.works ?? [] }
         return s
     }
 
@@ -157,9 +158,32 @@ import SwiftUI
 
     private func toOrders() {
         card = nil
+        newWorks = []
         save(atGate: false)
         orders = city.sensibleOrders
         phase = .orders
+    }
+
+    /// Great works built this year, which can still be taken back.
+    private(set) var newWorks: Set<String> = []
+
+    func canToggle(_ work: Story.Work) -> Bool { newWorks.contains(work.id) || work.canBuild(city) }
+
+    /// A great work is paid for once, in grain, and lasts the reign. Story mode only. It can be taken back until the year ends,
+    /// and the sliders stay where they were, as far as the grain allows.
+    func toggle(_ work: Story.Work) {
+        guard phase == .orders, mode == .story, !demo, canToggle(work) else { return }
+        if newWorks.remove(work.id) != nil {
+            city.grain += work.cost
+            city.works?.removeAll { $0 == work.id }
+        } else {
+            city.grain -= work.cost
+            city.works = (city.works ?? []) + [work.id]
+            newWorks.insert(work.id)
+        }
+        save(atGate: false)
+        clamp()
+        Feel.tap()
     }
 
     /// Keeps each order inside what the earlier ones leave possible.

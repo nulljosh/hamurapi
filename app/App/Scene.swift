@@ -9,6 +9,7 @@ struct SceneSnapshot {
     var frozenAge: Double?     // screenshots pin the year's animation at one moment
     var grade: Grade?
     var omen: String?          // the story card on screen; some of them change the view
+    var works: [String] = []   // great works built this reign; they stand in the city
     var cats = false           // bought from the trader: they guard the barn this year
     var yearStart: TimeInterval = 0
 }
@@ -29,13 +30,15 @@ struct GameScene: View {
     let reserve: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || snap.frozenAge != nil)) { tl in
             Canvas(rendersAsynchronously: false) { ctx, size in
                 let still = reduceMotion || snap.frozenAge != nil
                 var p = Painter(ctx: ctx, size: size, reserve: reserve, snap: snap,
-                                t: still ? 1.0 : tl.date.timeIntervalSinceReferenceDate, still: reduceMotion, night: scheme == .dark)
+                                t: still ? 1.0 : tl.date.timeIntervalSinceReferenceDate, still: reduceMotion, night: scheme == .dark,
+                                plain: displayScale == 1)
                 p.drawAll()
             }
         }
@@ -43,6 +46,9 @@ struct GameScene: View {
         .accessibilityHidden(true)
     }
 }
+
+/// Sprite pixels to one art pixel, the unit the scene lays out in.
+private let density = 2.0
 
 private struct Painter {
     var ctx: GraphicsContext
@@ -52,9 +58,11 @@ private struct Painter {
     let rt: Double                 // seconds into the year's report; huge when there is none
     var images: [String: GraphicsContext.ResolvedImage] = [:]
 
-    init(ctx: GraphicsContext, size: CGSize, reserve: CGFloat, snap: SceneSnapshot, t: Double, still: Bool, night: Bool) {
+    init(ctx: GraphicsContext, size: CGSize, reserve: CGFloat, snap: SceneSnapshot, t: Double, still: Bool, night: Bool, plain: Bool) {
         self.ctx = ctx; self.size = size; self.snap = snap; self.t = t; self.night = night
-        s = max(2, min(size.width / 300, size.height / 190).rounded())
+        var unit = max(2, min(size.width / 300, size.height / 190).rounded())
+        if plain && unit > 2 && Int(unit) % 2 == 1 { unit -= 1 }  // on a plain screen an even size keeps every sprite pixel whole
+        s = unit
         W = Double(size.width / s)
         UH = max(80, Double((size.height - reserve) / s))
         hz = UH * 0.40
@@ -72,8 +80,8 @@ private struct Painter {
         images[name] = r
         return r
     }
-    func w(_ name: String) -> Double { Double(Sprites.image(name)?.width ?? 0) }
-    func h(_ name: String) -> Double { Double(Sprites.image(name)?.height ?? 0) }
+    func w(_ name: String) -> Double { Double(Sprites.image(name)?.width ?? 0) / density }
+    func h(_ name: String) -> Double { Double(Sprites.image(name)?.height ?? 0) / density }
 
     /// Draws a sprite with its top-left at art pixel (x, y).
     mutating func put(_ name: String, _ x: Double, _ y: Double, flip: Bool = false, alpha: Double = 1) {
@@ -81,7 +89,7 @@ private struct Painter {
         var c = ctx
         c.opacity = alpha
         let px = (CGFloat(x) * s).rounded(), py = (CGFloat(y) * s).rounded()
-        let sw = img.size.width * s, sh = img.size.height * s
+        let sw = img.size.width * s / density, sh = img.size.height * s / density
         if flip { c.translateBy(x: px + sw, y: py); c.scaleBy(x: -1, y: 1) } else { c.translateBy(x: px, y: py) }
         c.draw(img, in: CGRect(x: 0, y: 0, width: sw, height: sh))
     }
@@ -138,6 +146,7 @@ private struct Painter {
         drawFar()
         drawRiver()
         drawFields()
+        drawBank()
         drawGraves()
         drawFolk()
         drawEvents()
@@ -250,7 +259,7 @@ private struct Painter {
             let r = snap.report
             let grieving = ((r?.starved ?? 0) > 0 && rt > 1.8 && rt < 5) || ((r?.plague ?? false) && rt > 4.4 && rt < 7)
             let waving = snap.grade == .aPlus || ((r?.yield ?? 0) >= 4 && rt > 0.8 && rt < 2.6) || Int(t / 2.2) % 3 == 0
-            stand(grieving ? "king_2" : "king_\(waving ? Int(t * 2.5) % 2 : 0)", zcx - 9, ztop + 9, shadow: false)
+            stand(grieving ? "king_2" : "king_\(waving ? Int(t * 2.5) % 2 : 0)", zcx - 12, ztop + 16, shadow: false)
         }
 
         // Houses: back row then front row, as many as the people need and the width allows.
@@ -275,9 +284,11 @@ private struct Painter {
             stand("palm_\(Int(t * 1.2 + Double(i)) % 2)", W * f, hz + 11 + Double(i % 2) * 2)
         }
 
+        if snap.works.contains("market") { stand("stall", zcx + zw / 2 + 12, hz + 24) }
+
         // Granary, shaking when rats are in it, with sacks beside it for the grain in store.
         let rats = (snap.report?.rats ?? 0) > 0 && rt > 1.4 && rt < 3.2
-        stand("granary", granaryX + (rats ? Double(Int(t * 20) % 2) : 0), hz + 11)
+        stand(snap.works.contains("granary") ? "granary_stone" : "granary", granaryX + (rats ? Double(Int(t * 20) % 2) : 0), hz + 11)
         let sacks = min(max(snap.grain / 700, 0), 10)
         for i in 0..<sacks {
             let tier = i < 6 ? 0 : 1, k = tier == 0 ? i : i - 6
@@ -302,6 +313,7 @@ private struct Painter {
         var x = -(t * (flood ? 22 : 6)).truncatingRemainder(dividingBy: 12)
         var i = 0
         while x < W { rect(x, top + 2 + Double(i % 3) * 1.5, 5, 1, .white.opacity(0.75)); x += 12; i += 1 }
+        for k in 0..<Int(W / 46) { put("reeds_\(Int(t + Double(k)) % 2)", Double(k) * 46 + rnd(k, 61) * 30, top + hgt - 7) }
         let boatX = (t * 9).truncatingRemainder(dividingBy: W + 60) - 30
         for k in 1...3 { rect(boatX - 9 - Double(k) * 5, top + 5 + Double(k % 2), 3, 1, .white.opacity(0.8 - Double(k) * 0.2)) }  // wake
         stand("boat", boatX, top + 5 + sin(t * 2) * 0.6, shadow: false)
@@ -351,6 +363,17 @@ private struct Painter {
             let right = u < span
             stand("ox_\(Int(t * 3) % 2)", (right ? u : span * 2 - u) - 20, fieldTop + 1, flip: !right)
         }
+    }
+
+    /// Water led from the river along the top of the fields, and the bushes on the near bank.
+    mutating func drawBank() {
+        if snap.works.contains("canal") {
+            let water = Color(red: 0.56, green: 0.73, blue: 0.90)
+            rect(-4, fieldTop - 3, W + 8, 3, water); rect(-4, fieldTop - 3, W + 8, 1, .white.opacity(0.7)); rect(10, riverTop + 7, 3, fieldTop - riverTop - 10, water)
+            var x = (t * 8).truncatingRemainder(dividingBy: 14)
+            while x < W { rect(x, fieldTop - 2, 4, 1, .white.opacity(0.8)); x += 14 }
+        }
+        for k in 0..<4 { stand("bush", W * (0.14 + 0.24 * Double(k)) + rnd(k, 62) * 16, riverTop - 1, shadow: false) }
     }
 
     mutating func drawGraves() {

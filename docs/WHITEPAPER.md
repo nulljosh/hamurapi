@@ -18,6 +18,8 @@ Run the numbers on one person. They farm 10 acres, which costs 10 bushels of see
 
 Worse, success is punished. A well-fed city draws new people, and every new person lowers the acres each one has, which is half your grade. The city you are building grows away from the score you are chasing.
 
+A story game adds three great works, each bought once with grain: a stone granary (400, rats eat half), a canal (1,200, no harvest under 2 bushels) and a market (500, 150 bushels more each year). Each raises the robot's A+ rate by a few points when bought from spare grain. They never change the order of the dice. A deep well that held a plague to a quarter was tried and dropped: a plague thins the city, so the well lowered your grade.
+
 ## One seed, one game, everywhere
 
 The rules are written three times: Python for the terminal, Swift for the app, JavaScript for the web. Three copies drift unless something holds them together.
@@ -50,6 +52,6 @@ The story has three levels. A test caught the first design being backwards: with
 
 ## The city is code
 
-Every sprite is a small grid of letters in `art/build.py`. One pass shades them, light from the top left leaning warm and shadow leaning cool, and wraps each in an outline taken from its own colour. The music and the ten sounds are sine waves and noise from `art/make_audio.py`. The story is one JSON file both the app and the web game read. Nothing is drawn by hand, recorded or copied.
+Every sprite is built from shapes in `art/build.py`: shaded balls, round walls and limbs, lit from the top left, leaning warm in the light and cool in shadow, each wrapped in an outline taken from its own colour. The music and the ten sounds are sine waves and noise from `art/make_audio.py`. The story is one JSON file both the app and the web game read. Nothing is drawn by hand, recorded or copied.
 
 MIT License. Copyright 2026 Joshua Trommel. Based on Hamurabi by Doug Dyment, 1968.

@@ -1,6 +1,7 @@
 import Foundation
 
 let years = 10, foodPerPerson = 20, acresPerPerson = 10
+let marketTrade = 150  // what a market brings in each year
 
 /// SplitMix64. The Python and web games use the same one, so a seed means the same reign everywhere.
 struct SplitMix: Codable {
@@ -34,6 +35,10 @@ struct City: Codable {
     var impeached = false
     var guarded = false   // story mode: cats keep the rats out for one year
     var yieldBonus = 0    // story mode: extra bushels an acre at the next harvest
+    var works: [String]?  // story mode: great works built; optional so older saves still open
+    func has(_ work: String) -> Bool { works?.contains(work) ?? false }
+    /// The year's bushels an acre from the die: a canal lifts the worst roll, better seed adds on top.
+    func bushelsAnAcre(_ roll: Int) -> Int { max(roll, has("canal") ? 2 : 1) + yieldBonus }
 }
 
 struct Orders: Codable { var buy = 0, feed = 0, plant = 0 }
@@ -62,15 +67,15 @@ func step(_ c: inout City, _ o: Orders, _ rng: inout SplitMix, rules: Rules = .n
     var r = YearReport(year: c.year, peopleBefore: c.people)
     c.acres += o.buy
     c.grain -= o.buy * c.price + o.feed + o.plant
-    r.yield = rng.int(1, 5) + c.yieldBonus
+    r.yield = c.bushelsAnAcre(rng.int(1, 5))
     c.yieldBonus = 0
     r.harvest = o.plant * r.yield
     if rng.chance(rules.ratChance) {
         let eaten = c.grain / [2, 4][rng.int(0, 1)]
-        if !c.guarded { r.rats = eaten }
+        if !c.guarded { r.rats = c.has("granary") ? eaten / 2 : eaten }
     }
     c.guarded = false
-    c.grain += r.harvest - r.rats
+    c.grain += r.harvest - r.rats + (c.has("market") ? marketTrade : 0)
     let fed = o.feed / foodPerPerson
     r.starved = max(0, c.people - fed)
     if Double(r.starved) > rules.mercy * Double(c.people) {

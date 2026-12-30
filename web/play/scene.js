@@ -1,5 +1,6 @@
 // Draws the city. A line-for-line port of app/App/Scene.swift: same layout, same timings, same sprites.
 let SPR = {};                 // name -> [x, y, w, h] on the sheet
+const DENSITY = 2;            // sprite pixels to one art pixel, the unit the scene lays out in
 const SHEET = new Image();
 const LOOKS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"];
 const INK = "#23262d", ACCENT = "#b5502c", GOOD = "#33692a";
@@ -34,16 +35,18 @@ function paintScene(cv, snap, now, reserve, reduceMotion) {
   ctx.imageSmoothingEnabled = false;
   const still = reduceMotion || snap.frozenAge != null;
   const t = still ? 1 : now / 1000;
-  const s0 = Math.max(2, Math.round(Math.min(cw / 300, chh / 190))), s = s0 * dpr;  // canvas pixels per art pixel
+  let s0 = Math.max(2, Math.round(Math.min(cw / 300, chh / 190)));
+  if (dpr === 1 && s0 % 2 && s0 > 2) s0--;  // on a plain screen an even size keeps every sprite pixel whole
+  const s = s0 * dpr;  // canvas pixels per art pixel
   const W = cw / s0, UH = Math.max(80, (chh - reserve) / s0), hz = UH * 0.40, total = chh / s0;
-  const r = snap.report;
+  const r = snap.report, works = snap.works || [];
   const rt = !r ? 999 : snap.frozenAge != null ? snap.frozenAge : reduceMotion ? 999 : Math.max(0, t - snap.reportStart);
 
-  const w = n => SPR[n]?.[2] || 0, h = n => SPR[n]?.[3] || 0;
+  const w = n => (SPR[n]?.[2] || 0) / DENSITY, h = n => (SPR[n]?.[3] || 0) / DENSITY;
   function put(name, x, y, flip = false, alpha = 1) {
     const at = SPR[name];
     if (!at || alpha <= 0) return;
-    const px = Math.round(x * s), py = Math.round(y * s), sw = at[2] * s, sh = at[3] * s;
+    const px = Math.round(x * s), py = Math.round(y * s), sw = at[2] * s / DENSITY, sh = at[3] * s / DENSITY;
     ctx.globalAlpha = Math.min(1, alpha);
     if (flip) { ctx.save(); ctx.translate(px + sw, py); ctx.scale(-1, 1); ctx.drawImage(SHEET, at[0], at[1], at[2], at[3], 0, 0, sw, sh); ctx.restore(); }
     else ctx.drawImage(SHEET, at[0], at[1], at[2], at[3], px, py, sw, sh);
@@ -145,7 +148,7 @@ function paintScene(cv, snap, now, reserve, reduceMotion) {
   if (snap.grade !== "F") {  // a deposed king leaves the roof empty
     const grieving = r && ((r.starved > 0 && rt > 1.8 && rt < 5) || (r.plague && rt > 4.4 && rt < 7));
     const waving = snap.grade === "A+" || (r && r.yield >= 4 && rt > 0.8 && rt < 2.6) || Math.trunc(t / 2.2) % 3 === 0;
-    stand(grieving ? "king_2" : `king_${waving ? Math.trunc(t * 2.5) % 2 : 0}`, zcx - 9, ztop + 9, false, 1, false);
+    stand(grieving ? "king_2" : `king_${waving ? Math.trunc(t * 2.5) % 2 : 0}`, zcx - 12, ztop + 16, false, 1, false);
   }
   const x0 = zcx + zw / 2 + 14, x1 = granaryX - 34;
   const cols = Math.max(1, Math.trunc((x1 - x0) / 20) + 1), n = Math.min(Math.max(Math.trunc(snap.people / 6), 1), cols * 2);
@@ -160,7 +163,7 @@ function paintScene(cv, snap, now, reserve, reduceMotion) {
   }
   [0.40, 0.66, 0.90].forEach((f, i) => { if (W * f < granaryX - 26) stand(`palm_${Math.trunc(t * 1.2 + i) % 2}`, W * f, hz + 11 + (i % 2) * 2); });
   const ratsIn = r && r.rats > 0 && rt > 1.4 && rt < 3.2;
-  stand("granary", granaryX + (ratsIn ? Math.trunc(t * 20) % 2 : 0), hz + 11);
+  stand(works.includes("granary") ? "granary_stone" : "granary", granaryX + (ratsIn ? Math.trunc(t * 20) % 2 : 0), hz + 11);
   for (let i = 0; i < Math.min(Math.max(Math.trunc(snap.grain / 700), 0), 10); i++) {
     const tier = i < 6 ? 0 : 1, k = tier === 0 ? i : i - 6;
     stand("sack", granaryX - 19 - k * 7 - tier * 3.5, hz + 12 - tier * 5, false, 1, tier === 0);
@@ -169,6 +172,8 @@ function paintScene(cv, snap, now, reserve, reduceMotion) {
     const u = (t * 9 + k * 17) % 44, right = u < 22;
     stand(`cat_${Math.trunc(t * 5 + k) % 2}`, granaryX - 36 + (right ? u : 44 - u) + k * 6, hz + 16 + k * 4, !right);
   }
+
+  if (works.includes("market")) stand("stall", zcx + zw / 2 + 12, hz + 24);
 
   // caravan on the near bank, with long gaps between visits
   { const span = W * 2.2 + 90, cx = (t * 7 + 40) % span - 30, bob = Math.trunc(t * 2) % 2;
@@ -182,6 +187,7 @@ function paintScene(cv, snap, now, reserve, reduceMotion) {
     rect(-4, top, W + 8, 1, white(0.7)); rect(-4, top + hgt, W + 8, 1, black(0.10));
     let i = 0;
     for (let x = -((t * (flood ? 22 : 6)) % 12); x < W; x += 12, i++) rect(x, top + 2 + (i % 3) * 1.5, 5, 1, white(0.75));
+    for (let k = 0; k < Math.trunc(W / 46); k++) put(`reeds_${Math.trunc(t + k) % 2}`, k * 46 + rnd(k, 61) * 30, top + hgt - 7);
     const boatX = (t * 9) % (W + 60) - 30;
     for (let k = 1; k <= 3; k++) rect(boatX - 9 - k * 5, top + 5 + (k % 2), 3, 1, white(0.8 - k * 0.2));  // wake
     stand("boat", boatX, top + 5 + Math.sin(t * 2) * 0.6, false, 1, false);
@@ -221,6 +227,13 @@ function paintScene(cv, snap, now, reserve, reduceMotion) {
       const span = W + 40, u = (t * 8) % (span * 2), right = u < span;
       stand(`ox_${Math.trunc(t * 3) % 2}`, (right ? u : span * 2 - u) - 20, fieldTop + 1, !right);
     } }
+
+  // the canal: water led from the river along the top of the fields
+  if (works.includes("canal")) {
+    rect(-4, fieldTop - 3, W + 8, 3, "#8fbae6"); rect(-4, fieldTop - 3, W + 8, 1, white(0.7)); rect(10, riverTop + 7, 3, fieldTop - riverTop - 10, "#8fbae6");
+    for (let x = (t * 8) % 14; x < W; x += 14) rect(x, fieldTop - 2, 4, 1, white(0.8));
+  }
+  for (let k = 0; k < 4; k++) stand("bush", W * (0.14 + 0.24 * k) + rnd(k, 62) * 16, riverTop - 1, false, 1, false);
 
   // graves
   { const before = graves(snap.starved - (r ? r.starved : 0)), shown = r && rt < 2.4 ? before : graves(snap.starved);

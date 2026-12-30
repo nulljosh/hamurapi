@@ -69,6 +69,13 @@ try {
       if (phase === "card") { cards++; if (!await p.js(click("#panel button:not(:disabled)"))) problems.push("card with no usable button"); }
       else if (phase === "orders") {
         if (years === 0) {  // exercise the controls once: stepper, slider, quick buttons
+          if (mode === "begin") {  // a great work can be bought and taken back
+            const grain = await p.js("G.city.grain");
+            await p.js(click("[data-act=build-granary]"));
+            if (await p.js("G.city.grain") !== grain - 400 || await p.js("error()")) problems.push("building the granary did not take the grain cleanly");
+            await p.js(click("[data-act=build-granary]"));
+            if (await p.js("G.city.grain") !== grain || await p.js("G.city.works.length")) problems.push("a great work could not be taken back");
+          } else if (await p.js("!!document.querySelector('.works')")) problems.push(`${mode} showed great works`);
           await p.js(click("[data-act=more-buy]")); await p.js(click("[data-act=less-buy]"));
           await p.js("(() => { const r = document.querySelector('[data-range=plant]'); r.value = 0; r.dispatchEvent(new Event('input', { bubbles: true })); })()");
           if (await p.js("G.orders.plant") !== 0) problems.push("plant slider did not move the order");

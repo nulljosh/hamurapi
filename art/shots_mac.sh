@@ -13,7 +13,7 @@ for shot in "$@"; do
     set frontmost to true
     set position of window 1 to {300, 120}
     set size of window 1 to {1280, 800}
-  end tell' >/dev/null
+  end tell' >/dev/null || { echo "the window did not move; not capturing, or the desktop would be in the shot" >&2; pkill -x Hamurapi; exit 1; }
   sleep 1.5
   screencapture -x -R300,120,1280,800 "$OUT/mac-$shot.png"
 done

@@ -22,7 +22,7 @@ Everything else sits on top of the rules: the story, the robot king, the drawn c
 
 | File | What it owns |
 |---|---|
-| `art/story.json` | Every word of the story: the opening, two turning points, ten events with two choices each, four endings, four hints. The one place to edit. |
+| `art/story.json` | Every word of the story: the opening, two turning points, three great works, ten events with two choices each, four endings, four hints. The one place to edit. |
 | `app/App/Story.swift` | Reads the story, picks the event for a year, applies a choice to the city. |
 | `web/play/rules.js` | Does the same on the web (`omenFor`, `canAfford`, `applyChoice`). |
 
@@ -75,7 +75,7 @@ Nothing here is drawn by hand or recorded. It is all code.
 
 | File | What it owns |
 |---|---|
-| `art/build.py` | Draws every sprite as a grid of letters, shades and outlines them, writes them for the app and the web, draws the icon, copies the story. |
+| `art/build.py` | Draws every sprite from shaded shapes, outlines them, writes them for the app and the web, draws the icon, copies the story. |
 | `art/make_audio.py` | Writes the music loop and ten sound effects from sine waves and noise. |
 | `art/shots_mac.sh`, `art/shots_ios.sh` | Take screenshots of staged moments on the Mac and in the simulator. |
 | `art/trailer.mjs` | Cuts the trailer from the web game in headless Chrome. No screen recording. |
