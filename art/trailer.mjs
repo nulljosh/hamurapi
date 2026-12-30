@@ -56,6 +56,7 @@ try {
     }
   };
   await send("Runtime.enable"); await send("Page.enable");
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });  // or the film follows the Mac into dark mode
   await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: SCALE, mobile: false });
   for (const [path, seconds, caption] of SCENES) {
     await send("Page.navigate", { url: `${BASE}/${path}` }); await sleep(1800);
