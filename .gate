@@ -1,0 +1,5 @@
+# Runs before every push (dotfiles/git/hooks/pre-push). The slow half stays in CI.
+python3 hamurapi.py --demo
+python3 ruler.py 8 | tail -1 | grep "Grade: A+"
+test "$(python3 ruler.py --golden)" = 639940
+node web/play/rules.js
